@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
-  <title>M Bill | Smart Billing with Discount Tracker</title>
+  <title>M Bill | Mahsua Digital Mart Billing</title>
   <!-- Tailwind CSS CDN (v3) -->
   <script src="https://cdn.tailwindcss.com"></script>
   <link href="https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,300;400;500;600;700&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
@@ -371,7 +371,7 @@
       doc.setFontSize(20);
       doc.setFont("helvetica", "bold");
       doc.setTextColor(0, 0, 0);
-      doc.text("Our Services & Information", 105, y, { align: "center" });
+      doc.text("Our Products & Services", 105, y, { align: "center" });
       y += 14;
       doc.setDrawColor(200, 200, 200);
       doc.line(20, y, 190, y);
@@ -392,37 +392,35 @@
         return startY + 8 + (splitText.length * 6) + 10;
       }
       
-      const photoItems = [
-        "2x2 Photo",
-        "4x6 Photo",
-        "8x10 Photo",
-        "passport size Photo",
-        "Photo Editing",
-        "Photo Merging",
-        "Revival of damaged photos",
-        "Photo Framing",
-        "Fast digital delivery available"
+      const martItems = [
+        "School & Office Stationery",
+        "Notebooks, Pens, Pencils & Geometry Boxes",
+        "LED Bulbs & Electrical Accessories",
+        "Confectionery & Snacks",
+        "Personal Care & Daily Essentials",
+        "Browse Online: mahsua.com/mahsua-digital/mahsua-mart.html"
       ];
-      y = drawServiceBlock("Photo Studio Services", photoItems, y, { r: 37, g: 99, b: 235 });
+      y = drawServiceBlock("Mahsua Digital Mart (Retail Store)", martItems, y, { r: 219, g: 39, b: 119 });
       
-      const printItems = [
-        "Marriage Invitation Cards",
-        "Branding Prints",
-        "Document Printing",
-        "Birthday & Event Cards",
-        "Corporate Branding",
-        "Binding & Lamination",
-        "Rush orders available"
+      const printPhotoItems = [
+        "B&W and Color Photocopy & Document Printing",
+        "WhatsApp & Email Instant Printing",
+        "Question Paper Typing & Printing",
+        "Passport Size, 4x6, 5x7 & 8x10 Photo Prints",
+        "Photo Editing, Merging, Restoration & Framing",
+        "Marriage, Birthday & Event Cards",
+        "Binding & Lamination"
       ];
-      y = drawServiceBlock("Printing Services", printItems, y, { r: 219, g: 39, b: 119 });
+      y = drawServiceBlock("Mahsua Digital (Printing & Photo Studio)", printPhotoItems, y, { r: 37, g: 99, b: 235 });
       
-      const techItems = [
-        "Web Application Development",
-        "Mobile Application Development",
-        "Software Maintenance & Support",
-        "Custom Software Development"
+      const digitalTechItems = [
+        "MP Online & Digital Seva Services",
+        "AEPS Banking, Money Transfer & Bill Payments",
+        "Online Form Filling & Document Services",
+        "Web Applications & Free Online Tools (apps.mahsua.com)",
+        "Browser Games & Educational Portals (mahsua.com)"
       ];
-      y = drawServiceBlock("Mahsua Technology", techItems, y, { r: 22, g: 163, b: 74 });
+      y = drawServiceBlock("Digital Services & Mahsua Technology", digitalTechItems, y, { r: 22, g: 163, b: 74 });
       
       y += 8;
       doc.setFontSize(12);
@@ -446,8 +444,8 @@
       y += 8;
       doc.setFontSize(9);
       doc.setTextColor(150, 150, 150);
-      doc.text("Thank you for choosing Mahsua Digital", 105, 280, { align: "center" });
-      doc.text("www.mahsua.com | +91 9752107808", 105, 286, { align: "center" });
+      doc.text("Thank you for choosing Mahsua Digital Mart", 105, 280, { align: "center" });
+      doc.text("www.mahsua.com/mahsua-digital/mahsua-mart.html | +91 9752107808", 105, 286, { align: "center" });
     }
     
     // ------------------------------
@@ -461,16 +459,16 @@
       const fileName = `${custName.replace(/\s+/g, '_')}_bill.pdf`;
       
       try { if(mahsuaLogoBase64) doc.addImage(mahsuaLogoBase64, 'PNG', 10, 8, 25, 25); } catch(e) {}
-      doc.setFontSize(24);
+      doc.setFontSize(22);
       doc.setFont("helvetica", "bold");
-      doc.text("MAHSUA DIGITAL", 105, 20, { align: "center" });
+      doc.text("MAHSUA DIGITAL MART", 105, 19, { align: "center" });
       doc.setFontSize(9);
       doc.setFont("helvetica", "normal");
-      doc.text("MP Online | Printing | Question Paper | Photo Studio | Typing", 105, 28, { align: "center" });
-      doc.text("Mahsua 517 Mahsua Road Raipur Karchuliyan, Madhya Pradesh 486114", 105, 35, { align: "center" });
+      doc.text("Stationery | Electricals | Daily Essentials | Printing | Photo Studio | MP Online", 105, 27, { align: "center" });
+      doc.text("Mahsua 517, Mahsua Road, Raipur Karchuliyan, Rewa, Madhya Pradesh 486114", 105, 34, { align: "center" });
       doc.setFontSize(8);
       doc.setTextColor(80, 80, 80);
-      doc.text("+91 9752107808  +91 9977666219  |  mahsuadigital@gmail.com  |  www.mahsua.com", 105, 42, { align: "center" });
+      doc.text("+91 9752107808  +91 9977666219  |  mahsuadigital@gmail.com  |  www.mahsua.com", 105, 41, { align: "center" });
       doc.setDrawColor(200, 200, 200);
       doc.line(20, 46, 190, 46);
       doc.setTextColor(0, 0, 0);
@@ -545,7 +543,7 @@
       doc.text("Signature........................", 20, slipY+55);
       doc.setFontSize(8);
       doc.setTextColor(150,150,150);
-      doc.text("Generated by M Bill", 105, 290, { align: "center" });
+      doc.text("Generated by M Bill | Mahsua Digital Mart", 105, 290, { align: "center" });
       
       if (action === 'share') {
         addServicesPage(doc);
@@ -606,7 +604,7 @@
     function shareSMS() {
       if(products.length === 0) { showToast("Empty", "No items to share", "error"); return; }
       const name = customerName.trim() || "Walk-in";
-      let text = `🏪 M BILL 🧾\nInvoice: ${invoiceNo}\nPayment Mode: ${paymentMode}\nCustomer: ${name}\nContact: ${customerPhone || 'N/A'}\n${currentTime.toLocaleString()}\n------------------\n`;
+      let text = `🏪 MAHSUA DIGITAL MART 🧾\nInvoice: ${invoiceNo}\nPayment Mode: ${paymentMode}\nCustomer: ${name}\nContact: ${customerPhone || 'N/A'}\n${currentTime.toLocaleString()}\n------------------\n`;
       products.forEach(p => {
         const discPrice = p.price * (1 - p.discountPercent / 100);
         text += `${p.serialNumber}. ${p.name} | MRP:Rs.${p.price.toFixed(2)} | Disc:${p.discountPercent}% | Disc Price:Rs.${discPrice.toFixed(2)} | Qty:${p.quantity} | Amount:Rs.${p.amount.toFixed(2)}\n`;
@@ -614,7 +612,7 @@
       const subtotal = products.reduce((s,p) => s + (p.price * p.quantity),0);
       const grandTotal = products.reduce((s,p) => s + p.amount,0);
       const discount = subtotal - grandTotal;
-      text += `------------------\nSubtotal: Rs.${subtotal.toFixed(2)}\nTotal Discount: Rs.${discount.toFixed(2)}\n💰 GRAND TOTAL: Rs.${grandTotal.toFixed(2)}\n💸 You Saved: Rs.${discount.toFixed(2)}\nThank you!\n\nMahsua Digital\n+91 9752107808 | mahsuadigital@gmail.com | www.mahsua.com`;
+      text += `------------------\nSubtotal: Rs.${subtotal.toFixed(2)}\nTotal Discount: Rs.${discount.toFixed(2)}\n💰 GRAND TOTAL: Rs.${grandTotal.toFixed(2)}\n💸 You Saved: Rs.${discount.toFixed(2)}\nThank you for shopping with us!\n\nMahsua Digital Mart (Mahsua Digital)\n+91 9752107808 | mahsuadigital@gmail.com | www.mahsua.com`;
       
       // Try native share first (if available), else copy
       if (navigator.share) {
@@ -664,7 +662,7 @@
           <div class="max-w-6xl mx-auto px-4 py-4 flex items-center justify-between flex-wrap gap-3">
             <div class="flex items-center gap-3">
               <img src="assets/mahsua.png" alt="M Bill Logo" class="w-10 h-10 rounded-xl object-contain shadow-md" onerror="this.src='data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%2240%22 height=%2240%22 viewBox=%220 0 24 24%22 fill=%22none%22 stroke=%22%232563eb%22 stroke-width=%222%22%3E%3Crect x=%223%22 y=%223%22 width=%2218%22 height=%2218%22 rx=%222%22%3E%3C/rect%3E%3C/svg%3E'">
-              <div><h1 class="text-xl font-bold text-transparent bg-clip-text bg-gradient-to-r from-pink-600 to-blue-600">M Bill</h1><p class="text-xs text-slate-500">Smart Billing with Discount Tracker</p></div>
+              <div><h1 class="text-xl font-bold text-transparent bg-clip-text bg-gradient-to-r from-pink-600 to-blue-600">M Bill</h1><p class="text-xs text-slate-500">Mahsua Digital Mart • Smart Billing</p></div>
             </div>
             <div class="flex gap-2 items-center">
               <div class="px-3 py-1.5 rounded-lg bg-slate-100 text-sm font-mono" id="liveTime"></div>
@@ -678,7 +676,7 @@
           <div class="space-y-4">
             <div class="card rounded-2xl overflow-hidden"><div class="p-4 border-b"><h2 class="font-semibold text-lg flex gap-2"><i data-lucide="camera" style="width:20px"></i> QR Scanner</h2><p class="text-xs text-slate-500">Format: S.No, Product Name, Qty, Price, Discount%, Amount</p></div><div class="p-4 space-y-3"><div class="flex gap-4"><button id="startCameraBtn" class="btn-primary flex-1 py-3 rounded-xl font-semibold text-white flex justify-center gap-2"><i data-lucide="camera"></i><span>Start Camera</span></button><button id="createQrBtn" class="btn-primary flex-1 py-3 rounded-xl font-semibold text-white flex justify-center gap-2"><i data-lucide="qr-code"></i><span>Create QR</span></button></div>
             <details class="group"><summary class="cursor-pointer text-sm text-slate-600 flex gap-2 py-2"><i data-lucide="chevron-down" style="width:16px"></i> Manual Product Entry</summary><div class="mt-3 space-y-3 p-4 rounded-xl bg-slate-50/70"><input type="text" id="manualName" placeholder="Product Name" class="input-field w-full px-4 py-2 rounded-lg"><div class="grid grid-cols-2 gap-3"><input type="number" id="manualQty" placeholder="Qty" value="1" class="input-field w-full px-4 py-2 rounded-lg"><input type="number" id="manualPrice" placeholder="Price (Rs.)" class="input-field w-full px-4 py-2 rounded-lg"></div><input type="number" id="manualAmount" placeholder="Final Amount after discount (Rs.)" class="input-field w-full px-4 py-2 rounded-lg"><button id="manualAddBtn" class="w-full py-2.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-medium">➕ Add Product</button></div></details>
-            <div><p class="text-xs text-slate-500 mb-2">📱 Demo: Click to simulate QR scan</p><div class="flex flex-wrap gap-2 mb-4"><button data-demo="1, Regular Maggi 100g, 1, 50, 50%, 25" class="demoScan text-xs px-3 py-1.5 rounded-lg bg-slate-100 border">Maggi (50% off)</button><button data-demo="2, Coca Cola 500ml, 2, 40, 0%, 80" class="demoScan text-xs px-3 py-1.5 rounded-lg bg-slate-100 border">Coke (No disc)</button><button data-demo="3, Lays Classic, 1, 60, 20%, 48" class="demoScan text-xs px-3 py-1.5 rounded-lg bg-slate-100 border">Lays (20% off)</button></div><div class="flex gap-2"><input type="text" id="quickPasteInput" placeholder="1, Product, 1, 100, 10%, 90" class="input-field flex-1 px-3 py-2 rounded-lg text-xs"><button id="quickPasteBtn" class="px-3 py-2 rounded-lg bg-blue-600 text-white text-xs font-bold">Process</button></div></div></div></div>
+            <div><p class="text-xs text-slate-500 mb-2">📱 Demo: Click to simulate QR scan</p><div class="flex flex-wrap gap-2 mb-4"><button data-demo="1, 9W LED Bulb, 1, 100, 25%, 75" class="demoScan text-xs px-3 py-1.5 rounded-lg bg-slate-100 border">9W LED Bulb (25% off)</button><button data-demo="2, A4 Notebook, 2, 40, 0%, 80" class="demoScan text-xs px-3 py-1.5 rounded-lg bg-slate-100 border">A4 Notebook (No disc)</button><button data-demo="3, Ballpoint Pen Pack, 1, 50, 20%, 40" class="demoScan text-xs px-3 py-1.5 rounded-lg bg-slate-100 border">Pen Pack (20% off)</button></div><div class="flex gap-2"><input type="text" id="quickPasteInput" placeholder="1, Product, 1, 100, 10%, 90" class="input-field flex-1 px-3 py-2 rounded-lg text-xs"><button id="quickPasteBtn" class="px-3 py-2 rounded-lg bg-blue-600 text-white text-xs font-bold">Process</button></div></div></div></div>
           </div>
           <div class="space-y-4">
             <div class="card rounded-2xl p-4"><div class="space-y-3"><div class="flex gap-3"><div class="w-10 h-10 rounded-lg bg-pink-100 flex items-center justify-center"><i data-lucide="user"></i></div><input type="text" id="customerName" placeholder="Customer Name" class="input-field flex-1 px-3 py-2 rounded-lg text-sm"></div><div class="grid grid-cols-2 gap-3"><div class="flex gap-2"><div class="w-8 h-8 rounded-lg bg-slate-100 flex items-center justify-center"><i data-lucide="phone" style="width:16px"></i></div><input type="tel" id="customerPhone" placeholder="Contact Number" class="input-field flex-1 px-3 py-1.5 rounded-lg text-xs"></div><div class="flex gap-2"><div class="w-8 h-8 rounded-lg bg-slate-100 flex items-center justify-center"><i data-lucide="hash" style="width:16px"></i></div><input type="text" id="invoiceNo" value="${invoiceNo}" class="input-field flex-1 px-3 py-1.5 rounded-lg text-xs"></div></div><div class="flex gap-3"><div class="w-10 h-10 rounded-lg bg-blue-100 flex items-center justify-center"><i data-lucide="credit-card"></i></div><select id="paymentMode" class="input-field flex-1 px-3 py-2 rounded-lg text-sm"><option value="Cash">Cash</option><option value="UPI">UPI</option><option value="Not Paid, Pending">Not Paid, Pending</option></select></div></div></div>
@@ -749,7 +747,7 @@
             <div class="text-center mb-8">
               <img src="assets/mahsua.png" alt="M Bill Logo" class="w-24 h-24 mx-auto mb-4 rounded-2xl object-contain shadow-lg" onerror="this.src='data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%2296%22 height=%2296%22 viewBox=%220 0 24 24%22 fill=%22none%22 stroke=%22%232563eb%22 stroke-width=%222%22%3E%3Crect x=%223%22 y=%223%22 width=%2218%22 height=%2218%22 rx=%222%22%3E%3C/rect%3E%3C/svg%3E'">
               <h1 class="text-2xl font-bold text-transparent bg-clip-text bg-gradient-to-r from-pink-600 to-blue-600">M Bill</h1>
-              <p class="text-sm text-slate-500 mt-1">Smart Billing with Discount Tracker</p>
+              <p class="text-sm text-slate-500 mt-1">Mahsua Digital Mart • Smart Billing</p>
             </div>
             <form id="loginForm" class="space-y-5">
               <div>
