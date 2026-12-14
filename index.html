@@ -45,6 +45,10 @@
     .btn-checkout:hover { transform: translateY(-2px); box-shadow: 0 8px 18px rgba(22,163,74,0.25); }
     .btn-pink { background: linear-gradient(135deg, #db2777, #be185d); }
     .btn-pink:hover { transform: translateY(-2px); box-shadow: 0 8px 18px rgba(219,39,119,0.25); }
+    .btn-thermal { background: linear-gradient(135deg, #334155, #0f172a); transition: all 0.2s; }
+    .btn-thermal:hover { transform: translateY(-2px); box-shadow: 0 8px 18px rgba(15,23,42,0.25); }
+    .btn-whatsapp { background: linear-gradient(135deg, #22c55e, #16a34a); transition: all 0.2s; }
+    .btn-whatsapp:hover { transform: translateY(-2px); box-shadow: 0 8px 18px rgba(34,197,94,0.3); }
     .input-field { background: white; border: 1px solid rgba(148, 163, 184, 0.4); transition: all 0.2s; font-size: 0.9rem; }
     .input-field:focus { outline: none; border-color: #2563eb; box-shadow: 0 0 0 2px rgba(37,99,235,0.2); }
     .discount-badge { background: linear-gradient(135deg, #db2777, #be185d); font-size: 0.7rem; padding: 2px 8px; border-radius: 999px; color: white; font-weight: bold; }
@@ -63,6 +67,51 @@
   <div id="app-root" class="min-h-screen flex flex-col"></div>
 
   <script>
+    // ------------------------------
+    //  GOOGLE SHEETS CLOUD DATABASE
+    // ------------------------------
+    const GOOGLE_SHEET_WEBHOOK_URL = "https://script.google.com/macros/s/AKfycbzkaxlQImoiEKjFJGtPZDXOMQfgAcjb148HEAbdtv6yP3OHZlMrYoe37J2i_nz7LXB3NQ/exec";
+    let lastLoggedSignature = "";
+
+    function logInvoiceToGoogleSheet() {
+      if (!GOOGLE_SHEET_WEBHOOK_URL || products.length === 0) return;
+
+      const subtotal = products.reduce((s, p) => s + (p.price * p.quantity), 0);
+      const grandTotal = products.reduce((s, p) => s + p.amount, 0);
+      const discount = subtotal - grandTotal;
+      const totalQty = products.reduce((s, p) => s + p.quantity, 0);
+      const itemsSummary = products.map(p => `${p.name} (x${p.quantity} = Rs.${p.amount.toFixed(2)})`).join(", ");
+
+      // Prevent duplicate logging if multiple export buttons are clicked for the exact same bill
+      const currentSignature = `${invoiceNo}|${grandTotal.toFixed(2)}|${itemsSummary}`;
+      if (lastLoggedSignature === currentSignature) return;
+      lastLoggedSignature = currentSignature;
+
+      const payload = {
+        timestamp: new Date().toLocaleString("en-IN"),
+        invoiceNo: invoiceNo,
+        customerName: customerName.trim() || "Walk-in",
+        customerPhone: customerPhone.trim() || "N/A",
+        paymentMode: paymentMode,
+        itemsSummary: itemsSummary,
+        totalQty: totalQty,
+        subtotal: subtotal.toFixed(2),
+        discount: discount.toFixed(2),
+        grandTotal: grandTotal.toFixed(2)
+      };
+
+      fetch(GOOGLE_SHEET_WEBHOOK_URL, {
+        method: "POST",
+        mode: "no-cors",
+        headers: { "Content-Type": "text/plain" },
+        body: JSON.stringify(payload)
+      })
+      .then(() => {
+        setTimeout(() => showToast("Cloud Synced", "Invoice saved to Google Sheet", "success"), 600);
+      })
+      .catch(err => console.warn("Sheet sync failed (offline?):", err));
+    }
+
     // ------------------------------
     //  USER CREDENTIALS
     // ------------------------------
@@ -360,8 +409,11 @@
     function clearAllProducts() {
       if(products.length === 0) return;
       products = [];
+      lastLoggedSignature = "";
+      invoiceNo = `INV-${Math.floor(1000 + Math.random() * 9000)}`;
+      if(invoiceInput) invoiceInput.value = invoiceNo;
       updateUI();
-      showToast("Cleared", "All items removed", "warning");
+      showToast("Cleared", "All items removed & new invoice ready", "warning");
     }
     
     // ---------- Second page (Services & Terms) ----------
@@ -449,7 +501,7 @@
     }
     
     // ------------------------------
-    //  PDF GENERATION
+    //  PDF GENERATION (A4)
     // ------------------------------
     function generatePDF(action) {
       if(products.length === 0) { showToast("Empty", "Add products first", "error"); return; }
@@ -562,13 +614,221 @@
           showToast("Downloaded", "Sharing not supported, saved locally");
         }
       }
+
+      logInvoiceToGoogleSheet();
+    }
+
+    // ------------------------------
+    //  2-INCH (58MM) THERMAL RECEIPT PDF
+    // ------------------------------
+    function generateThermalPDF() {
+      if(products.length === 0) { showToast("Empty", "Add products first", "error"); return; }
+      const { jsPDF } = window.jspdf;
+      const custName = customerName.trim() || "Walk-in";
+      const fileName = `${custName.replace(/\s+/g, '_')}_thermal_receipt.pdf`;
+      
+      const pageWidth = 58;
+      const margin = 3;
+      const printableWidth = pageWidth - (margin * 2);
+      const centerX = pageWidth / 2;
+
+      const estimatedItemsHeight = products.reduce((acc, p) => {
+        const nameLines = Math.max(1, Math.ceil(p.name.length / 24));
+        return acc + (nameLines * 3.5) + 5;
+      }, 0);
+      const qrBlockHeight = paymentQrBase64 ? 26 : 0;
+      const pageHeight = Math.max(135, 82 + estimatedItemsHeight + qrBlockHeight + 34);
+
+      const doc = new jsPDF({
+        orientation: 'portrait',
+        unit: 'mm',
+        format: [pageWidth, pageHeight]
+      });
+
+      let y = 6;
+      doc.setTextColor(0, 0, 0);
+
+      doc.setFont("helvetica", "bold");
+      doc.setFontSize(10);
+      doc.text("MAHSUA DIGITAL MART", centerX, y, { align: "center" });
+      y += 4;
+
+      doc.setFont("helvetica", "normal");
+      doc.setFontSize(6.5);
+      const subHeader = doc.splitTextToSize("Stationery | Electricals | Printing | Photo Studio | MP Online", printableWidth);
+      doc.text(subHeader, centerX, y, { align: "center" });
+      y += subHeader.length * 2.8;
+
+      const addrLines = doc.splitTextToSize("Mahsua 517, Mahsua Rd, Raipur Karchuliyan, Rewa (MP) 486114", printableWidth);
+      doc.text(addrLines, centerX, y, { align: "center" });
+      y += addrLines.length * 2.8;
+
+      doc.text("Ph: +91 9752107808", centerX, y, { align: "center" });
+      y += 3.5;
+
+      doc.setFontSize(7);
+      doc.text("------------------------------------------", centerX, y, { align: "center" });
+      y += 3.5;
+
+      doc.setFontSize(6.8);
+      doc.text(`Inv: ${invoiceNo}`, margin, y);
+      doc.text(`Mode: ${paymentMode}`, pageWidth - margin, y, { align: "right" });
+      y += 3.2;
+
+      doc.text(`Date: ${currentTime.toLocaleDateString()}`, margin, y);
+      doc.text(`${currentTime.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`, pageWidth - margin, y, { align: "right" });
+      y += 3.2;
+
+      doc.text(`Cust: ${custName}`, margin, y);
+      y += 3.2;
+      if (customerPhone.trim()) {
+        doc.text(`Mob: ${customerPhone.trim()}`, margin, y);
+        y += 3.2;
+      }
+
+      doc.text("------------------------------------------", centerX, y, { align: "center" });
+      y += 3.2;
+
+      doc.setFont("helvetica", "bold");
+      doc.setFontSize(6.8);
+      doc.text("ITEM / QTY x RATE", margin, y);
+      doc.text("AMT", pageWidth - margin, y, { align: "right" });
+      y += 2.5;
+      doc.setFont("helvetica", "normal");
+      doc.text("------------------------------------------", centerX, y, { align: "center" });
+      y += 3.5;
+
+      products.forEach((p) => {
+        const discPrice = p.price * (1 - p.discountPercent / 100);
+        doc.setFont("helvetica", "bold");
+        doc.setFontSize(7);
+        const itemTitle = doc.splitTextToSize(`${p.serialNumber}. ${p.name}`, printableWidth);
+        doc.text(itemTitle, margin, y);
+        y += itemTitle.length * 3.2;
+
+        doc.setFont("helvetica", "normal");
+        doc.setFontSize(6.5);
+        const detailText = p.discountPercent > 0
+          ? `${p.quantity} x ${p.price.toFixed(0)} (-${p.discountPercent}% @${discPrice.toFixed(2)})`
+          : `${p.quantity} x Rs.${p.price.toFixed(2)}`;
+        doc.text(detailText, margin + 2, y);
+
+        doc.setFont("helvetica", "bold");
+        doc.text(`Rs.${p.amount.toFixed(2)}`, pageWidth - margin, y, { align: "right" });
+        y += 4.2;
+      });
+
+      doc.setFont("helvetica", "normal");
+      doc.text("------------------------------------------", centerX, y, { align: "center" });
+      y += 3.5;
+
+      const subtotal = products.reduce((s, p) => s + (p.price * p.quantity), 0);
+      const grandTotal = products.reduce((s, p) => s + p.amount, 0);
+      const totalDiscount = subtotal - grandTotal;
+      const totalQty = products.reduce((s, p) => s + p.quantity, 0);
+
+      doc.setFontSize(7);
+      doc.text(`Total Items (${totalQty}):`, margin, y);
+      doc.text(`Rs.${subtotal.toFixed(2)}`, pageWidth - margin, y, { align: "right" });
+      y += 3.5;
+
+      if (totalDiscount > 0) {
+        doc.text("Discount:", margin, y);
+        doc.text(`-Rs.${totalDiscount.toFixed(2)}`, pageWidth - margin, y, { align: "right" });
+        y += 3.5;
+      }
+
+      doc.text("==========================================", centerX, y, { align: "center" });
+      y += 3.8;
+
+      doc.setFont("helvetica", "bold");
+      doc.setFontSize(9.5);
+      doc.text("GRAND TOTAL:", margin, y);
+      doc.text(`Rs.${grandTotal.toFixed(2)}`, pageWidth - margin, y, { align: "right" });
+      y += 4;
+
+      doc.setFont("helvetica", "normal");
+      doc.setFontSize(7);
+      doc.text("==========================================", centerX, y, { align: "center" });
+      y += 3.5;
+
+      if (totalDiscount > 0) {
+        doc.setFont("helvetica", "bold");
+        doc.setFontSize(7.2);
+        doc.text(`YOU SAVED: Rs.${totalDiscount.toFixed(2)}`, centerX, y, { align: "center" });
+        y += 4.5;
+      }
+
+      if (paymentQrBase64) {
+        try {
+          const qrSize = 20;
+          doc.addImage(paymentQrBase64, 'PNG', centerX - (qrSize / 2), y, qrSize, qrSize);
+          y += qrSize + 3;
+          doc.setFont("helvetica", "normal");
+          doc.setFontSize(6);
+          doc.text("Scan to Pay via UPI", centerX, y, { align: "center" });
+          y += 3.5;
+        } catch(e) {}
+      }
+
+      doc.setFont("helvetica", "normal");
+      doc.setFontSize(6.2);
+      doc.text("Goods once sold cannot be returned.", centerX, y, { align: "center" });
+      y += 3;
+      doc.setFont("helvetica", "bold");
+      doc.setFontSize(7);
+      doc.text("Thank You! Visit Again", centerX, y, { align: "center" });
+      y += 3;
+      doc.setFont("helvetica", "normal");
+      doc.setFontSize(6);
+      doc.text("www.mahsua.com", centerX, y, { align: "center" });
+      y += 4;
+      doc.text("- - - - - - - - - - - - - - - - - - - -", centerX, y, { align: "center" });
+
+      doc.save(fileName);
+      showToast("Thermal PDF Ready", `Saved 2-inch receipt: ${fileName}`);
+      logInvoiceToGoogleSheet();
+    }
+
+    // ------------------------------
+    //  BUILD BILL MESSAGE & 1-TAP WHATSAPP (wa.me)
+    // ------------------------------
+    function buildBillText() {
+      const name = customerName.trim() || "Walk-in";
+      let text = `🏪 MAHSUA DIGITAL MART 🧾\nInvoice: ${invoiceNo}\nPayment Mode: ${paymentMode}\nCustomer: ${name}\nContact: ${customerPhone || 'N/A'}\n${currentTime.toLocaleString()}\n------------------\n`;
+      products.forEach(p => {
+        const discPrice = p.price * (1 - p.discountPercent / 100);
+        text += `${p.serialNumber}. ${p.name} | MRP:Rs.${p.price.toFixed(2)} | Disc:${p.discountPercent}% | Disc Price:Rs.${discPrice.toFixed(2)} | Qty:${p.quantity} | Amount:Rs.${p.amount.toFixed(2)}\n`;
+      });
+      const subtotal = products.reduce((s,p) => s + (p.price * p.quantity),0);
+      const grandTotal = products.reduce((s,p) => s + p.amount,0);
+      const discount = subtotal - grandTotal;
+      text += `------------------\nSubtotal: Rs.${subtotal.toFixed(2)}\nTotal Discount: Rs.${discount.toFixed(2)}\n💰 GRAND TOTAL: Rs.${grandTotal.toFixed(2)}\n💸 You Saved: Rs.${discount.toFixed(2)}\nThank you for shopping with us!\n\nMahsua Digital Mart (Mahsua Digital)\n+91 9752107808 | mahsuadigital@gmail.com | www.mahsua.com`;
+      return text;
+    }
+
+    function sendWhatsApp() {
+      if(products.length === 0) { showToast("Empty", "Add products first", "error"); return; }
+      const text = buildBillText();
+      const encodedText = encodeURIComponent(text);
+      let digits = customerPhone.replace(/\D/g, '');
+      if (digits.length === 10) {
+        digits = '91' + digits;
+      } else if (digits.length === 11 && digits.startsWith('0')) {
+        digits = '91' + digits.slice(1);
+      }
+      const waUrl = digits.length >= 10
+        ? `https://wa.me/${digits}?text=${encodedText}`
+        : `https://wa.me/?text=${encodedText}`;
+      window.open(waUrl, '_blank');
+      showToast("Opening WhatsApp", digits.length >= 10 ? `Sending bill to +${digits}` : "Select customer in WhatsApp");
+      logInvoiceToGoogleSheet();
     }
     
     // ------------------------------
     //  SHARE TEXT - FIXED (robust copy)
     // ------------------------------
     async function copyToClipboard(text) {
-      // Modern async clipboard API
       if (navigator.clipboard && window.isSecureContext) {
         try {
           await navigator.clipboard.writeText(text);
@@ -578,7 +838,6 @@
           console.warn("Clipboard API failed, using fallback.", err);
         }
       }
-      // Fallback: create a temporary textarea
       const textarea = document.createElement('textarea');
       textarea.value = text;
       textarea.style.position = 'fixed';
@@ -603,18 +862,8 @@
     
     function shareSMS() {
       if(products.length === 0) { showToast("Empty", "No items to share", "error"); return; }
-      const name = customerName.trim() || "Walk-in";
-      let text = `🏪 MAHSUA DIGITAL MART 🧾\nInvoice: ${invoiceNo}\nPayment Mode: ${paymentMode}\nCustomer: ${name}\nContact: ${customerPhone || 'N/A'}\n${currentTime.toLocaleString()}\n------------------\n`;
-      products.forEach(p => {
-        const discPrice = p.price * (1 - p.discountPercent / 100);
-        text += `${p.serialNumber}. ${p.name} | MRP:Rs.${p.price.toFixed(2)} | Disc:${p.discountPercent}% | Disc Price:Rs.${discPrice.toFixed(2)} | Qty:${p.quantity} | Amount:Rs.${p.amount.toFixed(2)}\n`;
-      });
-      const subtotal = products.reduce((s,p) => s + (p.price * p.quantity),0);
-      const grandTotal = products.reduce((s,p) => s + p.amount,0);
-      const discount = subtotal - grandTotal;
-      text += `------------------\nSubtotal: Rs.${subtotal.toFixed(2)}\nTotal Discount: Rs.${discount.toFixed(2)}\n💰 GRAND TOTAL: Rs.${grandTotal.toFixed(2)}\n💸 You Saved: Rs.${discount.toFixed(2)}\nThank you for shopping with us!\n\nMahsua Digital Mart (Mahsua Digital)\n+91 9752107808 | mahsuadigital@gmail.com | www.mahsua.com`;
+      const text = buildBillText();
       
-      // Try native share first (if available), else copy
       if (navigator.share) {
         navigator.share({ title: 'Bill Summary', text: text })
           .catch(err => {
@@ -681,7 +930,7 @@
           <div class="space-y-4">
             <div class="card rounded-2xl p-4"><div class="space-y-3"><div class="flex gap-3"><div class="w-10 h-10 rounded-lg bg-pink-100 flex items-center justify-center"><i data-lucide="user"></i></div><input type="text" id="customerName" placeholder="Customer Name" class="input-field flex-1 px-3 py-2 rounded-lg text-sm"></div><div class="grid grid-cols-2 gap-3"><div class="flex gap-2"><div class="w-8 h-8 rounded-lg bg-slate-100 flex items-center justify-center"><i data-lucide="phone" style="width:16px"></i></div><input type="tel" id="customerPhone" placeholder="Contact Number" class="input-field flex-1 px-3 py-1.5 rounded-lg text-xs"></div><div class="flex gap-2"><div class="w-8 h-8 rounded-lg bg-slate-100 flex items-center justify-center"><i data-lucide="hash" style="width:16px"></i></div><input type="text" id="invoiceNo" value="${invoiceNo}" class="input-field flex-1 px-3 py-1.5 rounded-lg text-xs"></div></div><div class="flex gap-3"><div class="w-10 h-10 rounded-lg bg-blue-100 flex items-center justify-center"><i data-lucide="credit-card"></i></div><select id="paymentMode" class="input-field flex-1 px-3 py-2 rounded-lg text-sm"><option value="Cash">Cash</option><option value="UPI">UPI</option><option value="Not Paid, Pending">Not Paid, Pending</option></select></div></div></div>
             <div class="card rounded-2xl overflow-hidden"><div class="p-4 border-b"><h2 class="font-semibold text-lg flex gap-2"><i data-lucide="shopping-cart"></i> Product List <span class="text-xs text-slate-500 ml-2">(Update Qty / Remove)</span></h2></div><div id="productListContainer" class="max-h-96 overflow-y-auto"></div></div>
-            <div class="card rounded-2xl overflow-hidden"><div class="p-4 border-b"><h2 class="font-semibold text-lg flex gap-2"><i data-lucide="check-circle-2"></i> Bill Summary</h2></div><div class="p-4 space-y-3"><div class="flex justify-between text-sm"><span>Subtotal (Before Discount)</span><span id="subtotalVal">Rs.0.00</span></div><div class="flex justify-between text-sm"><span>Total Discount on Products</span><span id="discountVal" class="text-pink-600">Rs.0.00</span></div><div class="savings-box p-3 flex justify-between items-center"><div class="flex gap-2"><i data-lucide="check-circle-2" style="color:#16a34a"></i><span class="text-green-700 font-bold text-sm">💰 YOU SAVE TOTAL</span></div><span id="youSaveVal" class="font-bold text-green-700 text-xl">Rs.0.00</span></div><div class="border-t pt-3 flex justify-between"><span class="font-semibold">GRAND TOTAL</span><span id="grandTotalVal" class="font-display font-bold text-2xl bg-gradient-to-r from-green-600 to-blue-600 bg-clip-text text-transparent">Rs.0.00</span></div><div class="grid grid-cols-3 gap-2 pt-3"><button id="sharePdfBtn" class="btn-pink py-2.5 rounded-xl font-semibold text-white flex justify-center gap-1 text-[10px] uppercase"><i data-lucide="share-2"></i>1. Share PDF</button><button id="downloadPdfBtn" class="btn-checkout py-2.5 rounded-xl font-semibold text-white flex justify-center gap-1 text-[10px] uppercase"><i data-lucide="download"></i>2. Download PDF</button><button id="shareTextBtn" class="btn-primary py-2.5 rounded-xl font-semibold text-white flex justify-center gap-1 text-[10px] uppercase"><i data-lucide="message-square"></i>3. Share Text</button></div></div></div>
+            <div class="card rounded-2xl overflow-hidden"><div class="p-4 border-b"><h2 class="font-semibold text-lg flex gap-2"><i data-lucide="check-circle-2"></i> Bill Summary</h2></div><div class="p-4 space-y-3"><div class="flex justify-between text-sm"><span>Subtotal (Before Discount)</span><span id="subtotalVal">Rs.0.00</span></div><div class="flex justify-between text-sm"><span>Total Discount on Products</span><span id="discountVal" class="text-pink-600">Rs.0.00</span></div><div class="savings-box p-3 flex justify-between items-center"><div class="flex gap-2"><i data-lucide="check-circle-2" style="color:#16a34a"></i><span class="text-green-700 font-bold text-sm">💰 YOU SAVE TOTAL</span></div><span id="youSaveVal" class="font-bold text-green-700 text-xl">Rs.0.00</span></div><div class="border-t pt-3 flex justify-between"><span class="font-semibold">GRAND TOTAL</span><span id="grandTotalVal" class="font-display font-bold text-2xl bg-gradient-to-r from-green-600 to-blue-600 bg-clip-text text-transparent">Rs.0.00</span></div><div class="grid grid-cols-3 gap-2 pt-3"><button id="sharePdfBtn" class="btn-pink py-2.5 rounded-xl font-semibold text-white flex justify-center gap-1 text-[10px] uppercase"><i data-lucide="share-2"></i>1. Share PDF</button><button id="downloadPdfBtn" class="btn-checkout py-2.5 rounded-xl font-semibold text-white flex justify-center gap-1 text-[10px] uppercase"><i data-lucide="download"></i>2. Download PDF</button><button id="shareTextBtn" class="btn-primary py-2.5 rounded-xl font-semibold text-white flex justify-center gap-1 text-[10px] uppercase"><i data-lucide="message-square"></i>3. Share Text</button></div><div class="grid grid-cols-2 gap-2"><button id="thermalPrintBtn" class="btn-thermal py-2.5 rounded-xl font-semibold text-white flex items-center justify-center gap-1.5 text-[11px] uppercase tracking-wide"><i data-lucide="printer" style="width:15px;height:15px"></i>4. Thermal Print</button><button id="whatsappSendBtn" class="btn-whatsapp py-2.5 rounded-xl font-semibold text-white flex items-center justify-center gap-1.5 text-[11px] uppercase tracking-wide"><i data-lucide="send" style="width:15px;height:15px"></i>5. Send WhatsApp</button></div></div></div>
           </div>
         </div></main>
         <div id="scannerModal" style="display:none; position:fixed; inset:0; background:rgba(0,0,0,0.85); backdrop-filter:blur(12px); z-index:1000; align-items:center; justify-content:center; flex-direction:column;">
@@ -717,6 +966,8 @@
       document.getElementById('sharePdfBtn')?.addEventListener('click', () => generatePDF('share'));
       document.getElementById('downloadPdfBtn')?.addEventListener('click', () => generatePDF('download'));
       document.getElementById('shareTextBtn')?.addEventListener('click', shareSMS);
+      document.getElementById('thermalPrintBtn')?.addEventListener('click', generateThermalPDF);
+      document.getElementById('whatsappSendBtn')?.addEventListener('click', sendWhatsApp);
       document.getElementById('closeScanner')?.addEventListener('click', stopScanner);
       document.getElementById('retryScanner')?.addEventListener('click', () => { stopScanner(); setTimeout(startScanner, 200); });
       document.getElementById('logoutBtn')?.addEventListener('click', logout);
