@@ -49,10 +49,13 @@
     .btn-thermal:hover { transform: translateY(-2px); box-shadow: 0 8px 18px rgba(15,23,42,0.25); }
     .btn-whatsapp { background: linear-gradient(135deg, #22c55e, #16a34a); transition: all 0.2s; }
     .btn-whatsapp:hover { transform: translateY(-2px); box-shadow: 0 8px 18px rgba(34,197,94,0.3); }
+    .btn-sms { background: linear-gradient(135deg, #0284c7, #0369a1); transition: all 0.2s; }
+    .btn-sms:hover { transform: translateY(-2px); box-shadow: 0 8px 18px rgba(2,132,199,0.25); }
     .input-field { background: white; border: 1px solid rgba(148, 163, 184, 0.4); transition: all 0.2s; font-size: 0.9rem; }
     .input-field:focus { outline: none; border-color: #2563eb; box-shadow: 0 0 0 2px rgba(37,99,235,0.2); }
     .discount-badge { background: linear-gradient(135deg, #db2777, #be185d); font-size: 0.7rem; padding: 2px 8px; border-radius: 999px; color: white; font-weight: bold; }
     .savings-box { background: linear-gradient(135deg, rgba(22,163,74,0.08), rgba(21,128,61,0.04)); border: 1px solid rgba(22,163,74,0.2); border-radius: 1rem; }
+    .reminder-box { background: linear-gradient(135deg, rgba(219,39,119,0.06), rgba(245,158,11,0.06)); border: 1px solid rgba(219,39,119,0.28); border-radius: 0.85rem; }
     .toast-message { position: fixed; bottom: 24px; right: 24px; z-index: 1000; background: #1e293b; border-left: 4px solid #16a34a; border-radius: 12px; box-shadow: 0 10px 25px -5px rgba(0,0,0,0.2); backdrop-filter: blur(8px); }
     #qr-reader { width: 100% !important; border-radius: 24px; overflow: hidden; border: none !important; }
     #qr-reader video { border-radius: 20px; }
@@ -184,6 +187,7 @@
     let customerName = "";
     let customerPhone = "";
     let paymentMode = "Cash";
+    let reminderLang = "hi"; // 'hi' (Default Hindi) or 'en' (English)
     let invoiceNo = `INV-${Math.floor(1000 + Math.random() * 9000)}`;
     let currentTime = new Date();
     
@@ -202,8 +206,90 @@
     let quickPasteInput;
     let scannerModal;
     let itemCountSpan;
+    let creditReminderBox;
     
     function generateId() { return Math.random().toString(36).substr(2, 9); }
+
+    // ------------------------------
+    //  1-TAP CREDIT / ON-HOLD REMINDER
+    // ------------------------------
+    function isCreditOrPending(grandTotal) {
+      const modeLower = (paymentMode || "").toLowerCase();
+      return grandTotal > 0 && (
+        modeLower.includes("not paid") ||
+        modeLower.includes("pending") ||
+        modeLower.includes("credit") ||
+        modeLower.includes("hold")
+      );
+    }
+
+    function getCleanIndianMobile() {
+      let digits = (customerPhone || "").replace(/\D/g, '');
+      if (digits.length === 11 && digits.startsWith('0')) {
+        digits = digits.slice(1);
+      }
+      if (digits.length === 12 && digits.startsWith('91')) {
+        return digits.slice(2);
+      }
+      return digits;
+    }
+
+    function getDueDate7Days() {
+      const due = new Date();
+      due.setDate(due.getDate() + 7);
+      return due.toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" });
+    }
+
+    function buildCreditReminderText(lang = reminderLang) {
+      const grandTotal = products.reduce((sum, p) => sum + p.amount, 0);
+      const amountStr = grandTotal % 1 === 0 ? grandTotal.toFixed(0) : grandTotal.toFixed(2);
+      const cleanName = customerName.trim() || customerPhone.trim() || "Customer";
+      const itemsList = products.map(p => p.name).join(", ");
+      const dueDate = getDueDate7Days();
+
+      if (lang === "en") {
+        return `Hi ${cleanName}, this is a reminder from Mahsua Digital Mart. Your pending balance of ₹${amountStr} for (${itemsList}) is on hold (credit). Please clear it by ${dueDate} (within 7 days) to avoid extra charges and keep future credit open. Thank you!`;
+      }
+      return `नमस्ते ${cleanName} जी, महसुआ डिजिटल मार्ट से रिमाइंडर: आपका ₹${amountStr} (${itemsList}) उधार/होल्ड पर है। कृपया ${dueDate} तक (7 दिन के अंदर) पेमेंट क्लियर कर दें, वरना एक्स्ट्रा चार्ज लगेगा और आगे से उधार बंद हो जाएगा। धन्यवाद!`;
+    }
+
+    function updateCreditReminderVisibility() {
+      if (!creditReminderBox) return;
+      const grandTotal = products.reduce((sum, p) => sum + p.amount, 0);
+      if (isCreditOrPending(grandTotal)) {
+        creditReminderBox.classList.remove("hidden");
+      } else {
+        creditReminderBox.classList.add("hidden");
+      }
+    }
+
+    function copyReminderMessage() {
+      if (products.length === 0) { showToast("Empty", "Add products first", "error"); return; }
+      const msg = buildCreditReminderText(reminderLang);
+      copyToClipboard(msg, "Reminder Copied", "Credit reminder copied to clipboard");
+    }
+
+    function sendReminderSMS() {
+      if (products.length === 0) { showToast("Empty", "Add products first", "error"); return; }
+      const msg = buildCreditReminderText(reminderLang);
+      const encoded = encodeURIComponent(msg);
+      const mobile = getCleanIndianMobile();
+      const smsUrl = mobile.length >= 10 ? `sms:${mobile}?body=${encoded}` : `sms:?body=${encoded}`;
+      window.open(smsUrl, "_self");
+      showToast("Opening SMS", mobile.length >= 10 ? `Reminder for ${mobile}` : "Select contact in SMS app");
+    }
+
+    function sendReminderWhatsApp() {
+      if (products.length === 0) { showToast("Empty", "Add products first", "error"); return; }
+      const msg = buildCreditReminderText(reminderLang);
+      const encoded = encodeURIComponent(msg);
+      const mobile = getCleanIndianMobile();
+      const waUrl = mobile.length === 10
+        ? `https://wa.me/91${mobile}?text=${encoded}`
+        : (mobile.length > 10 ? `https://wa.me/${mobile}?text=${encoded}` : `https://wa.me/?text=${encoded}`);
+      window.open(waUrl, "_blank");
+      showToast("Opening WhatsApp", mobile.length === 10 ? `Reminder to +91${mobile}` : "Select customer in WhatsApp");
+    }
     
     function updateUI() {
       if(!productListContainer) return;
@@ -274,6 +360,7 @@
       if(grandTotalEl) grandTotalEl.innerText = `Rs.${grandTotal.toFixed(2)}`;
       const totalItems = products.reduce((sum,p) => sum + p.quantity, 0);
       if(itemCountSpan) itemCountSpan.innerText = totalItems;
+      updateCreditReminderVisibility();
       lucide.createIcons();
     }
     
@@ -828,11 +915,11 @@
     // ------------------------------
     //  SHARE TEXT - FIXED (robust copy)
     // ------------------------------
-    async function copyToClipboard(text) {
+    async function copyToClipboard(text, title = "Copied", message = "Bill text copied to clipboard") {
       if (navigator.clipboard && window.isSecureContext) {
         try {
           await navigator.clipboard.writeText(text);
-          showToast("Copied", "Bill text copied to clipboard", "success");
+          showToast(title, message, "success");
           return;
         } catch (err) {
           console.warn("Clipboard API failed, using fallback.", err);
@@ -854,7 +941,7 @@
       }
       document.body.removeChild(textarea);
       if (success) {
-        showToast("Copied", "Bill text copied to clipboard", "success");
+        showToast(title, message, "success");
       } else {
         showToast("Copy Failed", "Please copy manually. Press Ctrl+C (Cmd+C) after selecting the text.", "error");
       }
@@ -930,7 +1017,23 @@
           <div class="space-y-4">
             <div class="card rounded-2xl p-4"><div class="space-y-3"><div class="flex gap-3"><div class="w-10 h-10 rounded-lg bg-pink-100 flex items-center justify-center"><i data-lucide="user"></i></div><input type="text" id="customerName" placeholder="Customer Name" class="input-field flex-1 px-3 py-2 rounded-lg text-sm"></div><div class="grid grid-cols-2 gap-3"><div class="flex gap-2"><div class="w-8 h-8 rounded-lg bg-slate-100 flex items-center justify-center"><i data-lucide="phone" style="width:16px"></i></div><input type="tel" id="customerPhone" placeholder="Contact Number" class="input-field flex-1 px-3 py-1.5 rounded-lg text-xs"></div><div class="flex gap-2"><div class="w-8 h-8 rounded-lg bg-slate-100 flex items-center justify-center"><i data-lucide="hash" style="width:16px"></i></div><input type="text" id="invoiceNo" value="${invoiceNo}" class="input-field flex-1 px-3 py-1.5 rounded-lg text-xs"></div></div><div class="flex gap-3"><div class="w-10 h-10 rounded-lg bg-blue-100 flex items-center justify-center"><i data-lucide="credit-card"></i></div><select id="paymentMode" class="input-field flex-1 px-3 py-2 rounded-lg text-sm"><option value="Cash">Cash</option><option value="UPI">UPI</option><option value="Not Paid, Pending">Not Paid, Pending</option></select></div></div></div>
             <div class="card rounded-2xl overflow-hidden"><div class="p-4 border-b"><h2 class="font-semibold text-lg flex gap-2"><i data-lucide="shopping-cart"></i> Product List <span class="text-xs text-slate-500 ml-2">(Update Qty / Remove)</span></h2></div><div id="productListContainer" class="max-h-96 overflow-y-auto"></div></div>
-            <div class="card rounded-2xl overflow-hidden"><div class="p-4 border-b"><h2 class="font-semibold text-lg flex gap-2"><i data-lucide="check-circle-2"></i> Bill Summary</h2></div><div class="p-4 space-y-3"><div class="flex justify-between text-sm"><span>Subtotal (Before Discount)</span><span id="subtotalVal">Rs.0.00</span></div><div class="flex justify-between text-sm"><span>Total Discount on Products</span><span id="discountVal" class="text-pink-600">Rs.0.00</span></div><div class="savings-box p-3 flex justify-between items-center"><div class="flex gap-2"><i data-lucide="check-circle-2" style="color:#16a34a"></i><span class="text-green-700 font-bold text-sm">💰 YOU SAVE TOTAL</span></div><span id="youSaveVal" class="font-bold text-green-700 text-xl">Rs.0.00</span></div><div class="border-t pt-3 flex justify-between"><span class="font-semibold">GRAND TOTAL</span><span id="grandTotalVal" class="font-display font-bold text-2xl bg-gradient-to-r from-green-600 to-blue-600 bg-clip-text text-transparent">Rs.0.00</span></div><div class="grid grid-cols-3 gap-2 pt-3"><button id="sharePdfBtn" class="btn-pink py-2.5 rounded-xl font-semibold text-white flex justify-center gap-1 text-[10px] uppercase"><i data-lucide="share-2"></i>1. Share PDF</button><button id="downloadPdfBtn" class="btn-checkout py-2.5 rounded-xl font-semibold text-white flex justify-center gap-1 text-[10px] uppercase"><i data-lucide="download"></i>2. Download PDF</button><button id="shareTextBtn" class="btn-primary py-2.5 rounded-xl font-semibold text-white flex justify-center gap-1 text-[10px] uppercase"><i data-lucide="message-square"></i>3. Share Text</button></div><div class="grid grid-cols-2 gap-2"><button id="thermalPrintBtn" class="btn-thermal py-2.5 rounded-xl font-semibold text-white flex items-center justify-center gap-1.5 text-[11px] uppercase tracking-wide"><i data-lucide="printer" style="width:15px;height:15px"></i>4. Thermal Print</button><button id="whatsappSendBtn" class="btn-whatsapp py-2.5 rounded-xl font-semibold text-white flex items-center justify-center gap-1.5 text-[11px] uppercase tracking-wide"><i data-lucide="send" style="width:15px;height:15px"></i>5. Send WhatsApp</button></div></div></div>
+            <div class="card rounded-2xl overflow-hidden"><div class="p-4 border-b"><h2 class="font-semibold text-lg flex gap-2"><i data-lucide="check-circle-2"></i> Bill Summary</h2></div><div class="p-4 space-y-3"><div class="flex justify-between text-sm"><span>Subtotal (Before Discount)</span><span id="subtotalVal">Rs.0.00</span></div><div class="flex justify-between text-sm"><span>Total Discount on Products</span><span id="discountVal" class="text-pink-600">Rs.0.00</span></div><div class="savings-box p-3 flex justify-between items-center"><div class="flex gap-2"><i data-lucide="check-circle-2" style="color:#16a34a"></i><span class="text-green-700 font-bold text-sm">💰 YOU SAVE TOTAL</span></div><span id="youSaveVal" class="font-bold text-green-700 text-xl">Rs.0.00</span></div><div class="border-t pt-3 flex justify-between"><span class="font-semibold">GRAND TOTAL</span><span id="grandTotalVal" class="font-display font-bold text-2xl bg-gradient-to-r from-green-600 to-blue-600 bg-clip-text text-transparent">Rs.0.00</span></div><div class="grid grid-cols-3 gap-2 pt-3"><button id="sharePdfBtn" class="btn-pink py-2.5 rounded-xl font-semibold text-white flex justify-center gap-1 text-[10px] uppercase"><i data-lucide="share-2"></i>1. Share PDF</button><button id="downloadPdfBtn" class="btn-checkout py-2.5 rounded-xl font-semibold text-white flex justify-center gap-1 text-[10px] uppercase"><i data-lucide="download"></i>2. Download PDF</button><button id="shareTextBtn" class="btn-primary py-2.5 rounded-xl font-semibold text-white flex justify-center gap-1 text-[10px] uppercase"><i data-lucide="message-square"></i>3. Share Text</button></div><div class="grid grid-cols-2 gap-2"><button id="thermalPrintBtn" class="btn-thermal py-2.5 rounded-xl font-semibold text-white flex items-center justify-center gap-1.5 text-[11px] uppercase tracking-wide"><i data-lucide="printer" style="width:15px;height:15px"></i>4. Thermal Print</button><button id="whatsappSendBtn" class="btn-whatsapp py-2.5 rounded-xl font-semibold text-white flex items-center justify-center gap-1.5 text-[11px] uppercase tracking-wide"><i data-lucide="send" style="width:15px;height:15px"></i>5. Send WhatsApp</button></div>
+            <!-- 1-Tap Credit / On-Hold Reminder (Shown only for Pending/Credit bills > ₹0) -->
+            <div id="creditReminderBox" class="reminder-box p-3 space-y-2 hidden animate-fade-in">
+              <div class="flex items-center justify-between">
+                <span class="text-xs font-bold text-pink-700 flex items-center gap-1.5"><i data-lucide="bell-ring" style="width:14px;height:14px"></i> 7-Day Credit Reminder</span>
+                <div class="flex rounded-lg overflow-hidden border border-pink-200 bg-white text-[10px] font-semibold">
+                  <button type="button" id="remLangHi" class="px-2 py-0.5 bg-pink-600 text-white transition">हिंदी</button>
+                  <button type="button" id="remLangEn" class="px-2 py-0.5 text-slate-600 hover:bg-slate-100 transition">EN</button>
+                </div>
+              </div>
+              <div class="grid grid-cols-3 gap-2">
+                <button type="button" id="remCopyBtn" class="py-2 rounded-lg bg-slate-800 hover:bg-slate-900 text-white font-semibold flex items-center justify-center gap-1 text-[10px] uppercase transition"><i data-lucide="copy" style="width:13px;height:13px"></i>Copy</button>
+                <button type="button" id="remSmsBtn" class="btn-sms py-2 rounded-lg text-white font-semibold flex items-center justify-center gap-1 text-[10px] uppercase"><i data-lucide="message-circle" style="width:13px;height:13px"></i>Send SMS</button>
+                <button type="button" id="remWaBtn" class="btn-whatsapp py-2 rounded-lg text-white font-semibold flex items-center justify-center gap-1 text-[10px] uppercase"><i data-lucide="send" style="width:13px;height:13px"></i>WhatsApp</button>
+              </div>
+            </div>
+            </div></div>
           </div>
         </div></main>
         <div id="scannerModal" style="display:none; position:fixed; inset:0; background:rgba(0,0,0,0.85); backdrop-filter:blur(12px); z-index:1000; align-items:center; justify-content:center; flex-direction:column;">
@@ -957,6 +1060,7 @@
       quickPasteInput = document.getElementById('quickPasteInput');
       itemCountSpan = document.getElementById('itemCount');
       scannerModal = document.getElementById('scannerModal');
+      creditReminderBox = document.getElementById('creditReminderBox');
       
       document.getElementById('startCameraBtn')?.addEventListener('click', startScanner);
       document.getElementById('createQrBtn')?.addEventListener('click', () => window.open('https://apps.mahsua.com/qr-code-generator/index.html', '_blank'));
@@ -971,9 +1075,30 @@
       document.getElementById('closeScanner')?.addEventListener('click', stopScanner);
       document.getElementById('retryScanner')?.addEventListener('click', () => { stopScanner(); setTimeout(startScanner, 200); });
       document.getElementById('logoutBtn')?.addEventListener('click', logout);
+
+      // 1-Tap Credit Reminder Listeners
+      const remLangHi = document.getElementById('remLangHi');
+      const remLangEn = document.getElementById('remLangEn');
+      remLangHi?.addEventListener('click', () => {
+        reminderLang = 'hi';
+        remLangHi.className = 'px-2 py-0.5 bg-pink-600 text-white transition';
+        remLangEn.className = 'px-2 py-0.5 text-slate-600 hover:bg-slate-100 transition';
+      });
+      remLangEn?.addEventListener('click', () => {
+        reminderLang = 'en';
+        remLangEn.className = 'px-2 py-0.5 bg-pink-600 text-white transition';
+        remLangHi.className = 'px-2 py-0.5 text-slate-600 hover:bg-slate-100 transition';
+      });
+      document.getElementById('remCopyBtn')?.addEventListener('click', copyReminderMessage);
+      document.getElementById('remSmsBtn')?.addEventListener('click', sendReminderSMS);
+      document.getElementById('remWaBtn')?.addEventListener('click', sendReminderWhatsApp);
+
       customerNameInput?.addEventListener('input', (e) => customerName = e.target.value);
       customerPhoneInput?.addEventListener('input', (e) => customerPhone = e.target.value);
-      paymentSelect?.addEventListener('change', (e) => paymentMode = e.target.value);
+      paymentSelect?.addEventListener('change', (e) => {
+        paymentMode = e.target.value;
+        updateCreditReminderVisibility();
+      });
       invoiceInput?.addEventListener('input', (e) => invoiceNo = e.target.value);
       document.querySelectorAll('.demoScan').forEach(btn => { btn.addEventListener('click', (e) => { const val = btn.getAttribute('data-demo'); if(val) handleScan(val); }); });
       
