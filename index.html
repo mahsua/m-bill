@@ -41,9 +41,9 @@
       transform: translateY(-2px); 
       box-shadow: 0 8px 18px rgba(37,99,235,0.25);
     }
-    .btn-checkout { background: linear-gradient(135deg, #16a34a, #15803d); }
+    .btn-checkout { background: linear-gradient(135deg, #16a34a, #15803d); transition: all 0.2s; }
     .btn-checkout:hover { transform: translateY(-2px); box-shadow: 0 8px 18px rgba(22,163,74,0.25); }
-    .btn-pink { background: linear-gradient(135deg, #db2777, #be185d); }
+    .btn-pink { background: linear-gradient(135deg, #db2777, #be185d); transition: all 0.2s; }
     .btn-pink:hover { transform: translateY(-2px); box-shadow: 0 8px 18px rgba(219,39,119,0.25); }
     .btn-thermal { background: linear-gradient(135deg, #334155, #0f172a); transition: all 0.2s; }
     .btn-thermal:hover { transform: translateY(-2px); box-shadow: 0 8px 18px rgba(15,23,42,0.25); }
@@ -116,6 +116,130 @@
         setTimeout(() => showToast("Cloud Synced", "Invoice saved to Google Sheet", "success"), 600);
       })
       .catch(err => console.warn("Sheet sync failed (offline?):", err));
+    }
+
+    // ------------------------------
+    //  MAHSUA DIGITAL MART — STOCK SHORTCUTS
+    // ------------------------------
+    const STOCK_CATEGORIES = ["All", "Daily Care", "Snacks", "Stationery", "Electronics", "Online & CSC"];
+    let activeStockCategory = "All";
+
+    // Format: [cat, label, qrString ("S.No, Name, Qty, MRP, Disc%, Final")]
+    const STOCK_ITEMS = [
+      // Daily Care & Household (17 items + variants)
+      ["Daily Care", "#12 Moon Silai Thread ₹5", "12, Moon Silai Thread, 1, 5, 0%, 5"],
+      ["Daily Care", "#13 Sunshine Toothbrush (1 pc) ₹15", "13, Sunshine Toothbrush (1 pc), 1, 15, 0%, 15"],
+      ["Daily Care", "#13 Sunshine Toothbrush (Pack of 2) ₹25", "13, Sunshine Toothbrush (Pack of 2), 1, 25, 0%, 25"],
+      ["Daily Care", "#16 Neeta Mehandi (1 pc) ₹10", "16, Neeta Mehandi (1 pc), 1, 10, 0%, 10"],
+      ["Daily Care", "#16 Neeta Mehandi (Pack of 11) ₹100", "16, Neeta Mehandi (Pack of 11), 1, 100, 0%, 100"],
+      ["Daily Care", "#22 Pond's Powder ₹5", "22, Pond's Powder, 1, 5, 0%, 5"],
+      ["Daily Care", "#25 Dettol Hand Wash ₹70", "25, Dettol Hand Wash, 1, 70, 0%, 70"],
+      ["Daily Care", "#26 Sunsilk Shampoo ₹1", "26, Sunsilk Shampoo, 1, 1, 0%, 1"],
+      ["Daily Care", "#27 Clinic Plus Shampoo ₹1", "27, Clinic Plus Shampoo, 1, 1, 0%, 1"],
+      ["Daily Care", "#29 Blackout Agarbatti ₹10", "29, Blackout Agarbatti, 1, 10, 0%, 10"],
+      ["Daily Care", "#30 Zed Black Agarbatti ₹10", "30, Zed Black Agarbatti, 1, 10, 0%, 10"],
+      ["Daily Care", "#32 Nisha Mehndi Black ₹10", "32, Nisha Mehndi Black, 1, 10, 0%, 10"],
+      ["Daily Care", "#35 Closeup Toothpaste ₹20", "35, Closeup Toothpaste, 1, 20, 0%, 20"],
+      ["Daily Care", "#36 Colgate ₹10", "36, Colgate, 1, 10, 0%, 10"],
+      ["Daily Care", "#37 Joy Apple Cream ₹10", "37, Joy Apple Cream, 1, 10, 0%, 10"],
+      ["Daily Care", "#38 Kaima Cotton Scrunchies ₹10", "38, Kaima Cotton Scrunchies, 1, 10, 0%, 10"],
+      ["Daily Care", "#39 Mini Hairband (12 pcs) ₹10", "39, Mini Hairband (12 pcs), 1, 10, 0%, 10"],
+      ["Daily Care", "#39 Mini Hairband (28 pcs) ₹20", "39, Mini Hairband (28 pcs), 1, 20, 0%, 20"],
+      ["Daily Care", "#40 Mini Hair Claw Clips ₹5", "40, Mini Hair Claw Clips, 1, 5, 0%, 5"],
+      ["Daily Care", "#41 Black Nazar Suraksha Dhaga ₹5/m", "41, Black Nazar Suraksha Dhaga (1m), 1, 5, 0%, 5"],
+
+      // Snacks & Candies (11 items + Maggi variant)
+      ["Snacks", "#1 Centerfresh ₹1", "1, Centerfresh, 1, 1, 0%, 1"],
+      ["Snacks", "#2 Parle Kapi Coffee Candy ₹1", "2, Parle Kapi Coffee Candy, 1, 1, 0%, 1"],
+      ["Snacks", "#3 Derby Eclairs Candy ₹1", "3, Derby Eclairs Chocolate Candy, 1, 1, 0%, 1"],
+      ["Snacks", "#20 Parle Magix Biscuits ₹5", "20, Parle Magix Biscuits, 1, 5, 0%, 5"],
+      ["Snacks", "#21 Priyagold Partner ₹5", "21, Priyagold Partner, 1, 5, 0%, 5"],
+      ["Snacks", "#23 Maggi (Small Pack) ₹5", "23, Maggi (Small Pack), 1, 5, 0%, 5"],
+      ["Snacks", "#23 Maggi (Regular Pack) ₹15", "23, Maggi (Regular Pack), 1, 15, 0%, 15"],
+      ["Snacks", "#24 Melody ₹1", "24, Melody, 1, 1, 0%, 1"],
+      ["Snacks", "#28 Taka Tak Kurkure ₹5", "28, Taka Tak Kurkure, 1, 5, 0%, 5"],
+      ["Snacks", "#31 Ching's Manchow Soup ₹10", "31, Ching's Manchow Soup, 1, 10, 0%, 10"],
+      ["Snacks", "#33 Priya Rusk ₹10", "33, Priya Rusk, 1, 10, 0%, 10"],
+      ["Snacks", "#34 Ravalgaon Lollipop ₹5", "34, Ravalgaon Lollipop, 1, 5, 0%, 5"],
+
+      // Stationery & Study (11 items + pack variants)
+      ["Stationery", "#4 Champ Hexa Bold Pencil (1 pc) ₹5", "4, Champ Hexa Bold Pencil (1 pc), 1, 5, 0%, 5"],
+      ["Stationery", "#4 Champ Hexa Bold Pencil (Pack of 5) ₹20", "4, Champ Hexa Bold Pencil (Pack of 5), 1, 20, 0%, 20"],
+      ["Stationery", "#5 Apsara Platinum Pencil (1 pc) ₹7", "5, Apsara Platinum Pencil (1 pc), 1, 7, 0%, 7"],
+      ["Stationery", "#5 Apsara Platinum (Pack of 10) ₹60", "5, Apsara Platinum Pencil (Pack of 10 + Free Eraser/Sharpener), 1, 60, 0%, 60"],
+      ["Stationery", "#6 Apsara Scholar's Kit ₹99", "6, Apsara Scholar's Kit, 1, 99, 0%, 99"],
+      ["Stationery", "#7 Reynolds Gel Pen ₹5", "7, Reynolds Gel Pen, 1, 5, 0%, 5"],
+      ["Stationery", "#8 Reynolds Ball Point Pen ₹5", "8, Reynolds Ball Point Pen, 1, 5, 0%, 5"],
+      ["Stationery", "#9 Smell Good Pen ₹5", "9, Smell Good Pen, 1, 5, 0%, 5"],
+      ["Stationery", "#10 Fevicol ₹10", "10, Fevicol, 1, 10, 0%, 10"],
+      ["Stationery", "#11 Cello Tape ₹5", "11, Cello Tape, 1, 5, 0%, 5"],
+      ["Stationery", "#17 A4 White Blank Paper ₹1", "17, A4 White Blank Paper, 1, 1, 0%, 1"],
+      ["Stationery", "#18 Transparent File ₹10", "18, Transparent File, 1, 10, 0%, 10"],
+      ["Stationery", "#19 Sticky Notes (400 Pages) ₹80", "19, Sticky Notes (400 Pages), 1, 80, 0%, 80"],
+
+      // Electronics
+      ["Electronics", "#14 9W Power LED Bulb ₹40", "14, 9W Power LED Bulb, 1, 40, 0%, 40"],
+      ["Electronics", "#15 Eveready LED (No Warranty) ₹60", "15, Eveready LED Bulb (Without Warranty), 1, 60, 0%, 60"],
+      ["Electronics", "#15 Eveready LED (With Warranty) ₹80", "15, Eveready LED Bulb (With Warranty), 1, 80, 0%, 80"],
+
+      // Online & CSC Services
+      ["Online & CSC", "Photocopy (2 Pages) ₹5", "901, Photocopy (2 Pages B/W), 1, 5, 0%, 5"],
+      ["Online & CSC", "Colour Photocopy (1 Page) ₹10", "902, Colour Photocopy (1 Page), 1, 10, 0%, 10"],
+      ["Online & CSC", "B/W WA/Online Print ₹7", "903, B/W Print (WhatsApp/Online), 1, 7, 0%, 7"],
+      ["Online & CSC", "B/W WA/Online Print ₹10", "904, B/W Print (WhatsApp/Online), 1, 10, 0%, 10"],
+      ["Online & CSC", "Colour WA/Online Print ₹15", "905, Colour Print (WhatsApp/Online), 1, 15, 0%, 15"],
+      ["Online & CSC", "Colour WA/Online Print ₹20", "906, Colour Print (WhatsApp/Online), 1, 20, 0%, 20"]
+    ];
+
+    function renderStockTabs() {
+      const tabsEl = document.getElementById('stockCategoryTabs');
+      if (!tabsEl) return;
+      tabsEl.innerHTML = STOCK_CATEGORIES.map(cat => {
+        const active = cat === activeStockCategory;
+        return `<button type="button" data-cat="${cat}" class="stock-tab text-[10px] font-semibold px-2.5 py-1 rounded-full border transition ${active ? 'bg-slate-800 text-white border-slate-800' : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-100'}">${cat}</button>`;
+      }).join('');
+      tabsEl.querySelectorAll('.stock-tab').forEach(btn => {
+        btn.addEventListener('click', () => {
+          activeStockCategory = btn.getAttribute('data-cat');
+          renderStockTabs();
+          renderStockButtons();
+        });
+      });
+    }
+
+    function renderStockButtons() {
+      const box = document.getElementById('stockItemsContainer');
+      const searchEl = document.getElementById('stockSearchInput');
+      if (!box) return;
+      const q = (searchEl?.value || '').trim().toLowerCase();
+
+      const filtered = STOCK_ITEMS.filter(([cat, label]) => {
+        if (activeStockCategory !== "All" && cat !== activeStockCategory) return false;
+        if (q && !label.toLowerCase().includes(q) && !cat.toLowerCase().includes(q)) return false;
+        return true;
+      });
+
+      if (filtered.length === 0) {
+        box.innerHTML = `<p class="text-[11px] text-slate-400 p-2">No matching stock items.</p>`;
+        return;
+      }
+
+      box.innerHTML = filtered.map(([cat, label, dataDemo]) =>
+        `<button type="button" data-demo="${dataDemo}" class="demoScan text-[11px] px-2.5 py-1.5 rounded-lg bg-white hover:bg-blue-50 hover:border-blue-300 border border-slate-200 text-slate-700 font-medium transition shadow-sm">${label}</button>`
+      ).join('');
+
+      box.querySelectorAll('.demoScan').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const val = btn.getAttribute('data-demo');
+          if (val) handleScan(val);
+        });
+      });
+    }
+
+    function initStockSelector() {
+      renderStockTabs();
+      renderStockButtons();
+      document.getElementById('stockSearchInput')?.addEventListener('input', renderStockButtons);
     }
 
     // ------------------------------
@@ -1313,12 +1437,35 @@
           <div class="space-y-4">
             <div class="card rounded-2xl overflow-hidden"><div class="p-4 border-b"><h2 class="font-semibold text-lg flex gap-2"><i data-lucide="camera" style="width:20px"></i> QR Scanner</h2><p class="text-xs text-slate-500">Format: S.No, Product Name, Qty, Price, Discount%, Amount</p></div><div class="p-4 space-y-3"><div class="flex gap-4"><button id="startCameraBtn" class="btn-primary flex-1 py-3 rounded-xl font-semibold text-white flex justify-center gap-2"><i data-lucide="camera"></i><span>Start Camera</span></button><button id="createQrBtn" class="btn-primary flex-1 py-3 rounded-xl font-semibold text-white flex justify-center gap-2"><i data-lucide="qr-code"></i><span>Create QR</span></button></div>
             <details class="group"><summary class="cursor-pointer text-sm text-slate-600 flex gap-2 py-2"><i data-lucide="chevron-down" style="width:16px"></i> Manual Product Entry</summary><div class="mt-3 space-y-3 p-4 rounded-xl bg-slate-50/70"><input type="text" id="manualName" placeholder="Product Name" class="input-field w-full px-4 py-2 rounded-lg"><div class="grid grid-cols-2 gap-3"><input type="number" id="manualQty" placeholder="Qty" value="1" class="input-field w-full px-4 py-2 rounded-lg"><input type="number" id="manualPrice" placeholder="Price (Rs.)" class="input-field w-full px-4 py-2 rounded-lg"></div><input type="number" id="manualAmount" placeholder="Final Amount after discount (Rs.)" class="input-field w-full px-4 py-2 rounded-lg"><button id="manualAddBtn" class="w-full py-2.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-medium">➕ Add Product</button></div></details>
-            <div><p class="text-xs text-slate-500 mb-2">📱 Demo: Click to simulate QR scan</p><div class="flex flex-wrap gap-2 mb-4"><button data-demo="1, 9W LED Bulb, 1, 100, 25%, 75" class="demoScan text-xs px-3 py-1.5 rounded-lg bg-slate-100 border">9W LED Bulb (25% off)</button><button data-demo="2, A4 Notebook, 2, 40, 0%, 80" class="demoScan text-xs px-3 py-1.5 rounded-lg bg-slate-100 border">A4 Notebook (No disc)</button><button data-demo="3, Ballpoint Pen Pack, 1, 50, 20%, 40" class="demoScan text-xs px-3 py-1.5 rounded-lg bg-slate-100 border">Pen Pack (20% off)</button></div><div class="flex gap-2"><input type="text" id="quickPasteInput" placeholder="1, Product, 1, 100, 10%, 90" class="input-field flex-1 px-3 py-2 rounded-lg text-xs"><button id="quickPasteBtn" class="px-3 py-2 rounded-lg bg-blue-600 text-white text-xs font-bold">Process</button></div></div></div></div>
+            <div>
+              <div class="flex items-center justify-between gap-2 mb-2">
+                <p class="text-xs font-bold text-slate-700">Choose From Stocks</p>
+                <input type="text" id="stockSearchInput" placeholder="Search item or #id..." class="input-field px-2.5 py-1 rounded-lg text-[11px] w-40">
+              </div>
+              <!-- Category Filter Tabs -->
+              <div id="stockCategoryTabs" class="flex flex-wrap gap-1 mb-2"></div>
+              <!-- Scrollable Quick-Select Product Buttons -->
+              <div id="stockItemsContainer" class="flex flex-wrap gap-1.5 max-h-56 overflow-y-auto p-2 rounded-xl bg-slate-50 border border-slate-200/80 mb-3"></div>
+              <div class="flex gap-2">
+                <input type="text" id="quickPasteInput" placeholder="1, Product, 1, 100, 10%, 90" class="input-field flex-1 px-3 py-2 rounded-lg text-xs">
+                <button id="quickPasteBtn" class="px-3 py-2 rounded-lg bg-blue-600 text-white text-xs font-bold">Process</button>
+              </div>
+            </div>
+            </div></div>
           </div>
           <div class="space-y-4">
             <div class="card rounded-2xl p-4"><div class="space-y-3"><div class="flex gap-3"><div class="w-10 h-10 rounded-lg bg-pink-100 flex items-center justify-center"><i data-lucide="user"></i></div><input type="text" id="customerName" placeholder="Customer Name" class="input-field flex-1 px-3 py-2 rounded-lg text-sm"></div><div class="grid grid-cols-2 gap-3"><div class="flex gap-2"><div class="w-8 h-8 rounded-lg bg-slate-100 flex items-center justify-center"><i data-lucide="phone" style="width:16px"></i></div><input type="tel" id="customerPhone" placeholder="Contact Number" class="input-field flex-1 px-3 py-1.5 rounded-lg text-xs"></div><div class="flex gap-2"><div class="w-8 h-8 rounded-lg bg-slate-100 flex items-center justify-center"><i data-lucide="hash" style="width:16px"></i></div><input type="text" id="invoiceNo" value="${invoiceNo}" class="input-field flex-1 px-3 py-1.5 rounded-lg text-xs"></div></div><div class="flex gap-3"><div class="w-10 h-10 rounded-lg bg-blue-100 flex items-center justify-center"><i data-lucide="credit-card"></i></div><select id="paymentMode" class="input-field flex-1 px-3 py-2 rounded-lg text-sm"><option value="Cash">Cash</option><option value="UPI">UPI</option><option value="Not Paid, Pending">Not Paid, Pending</option></select></div></div></div>
             <div class="card rounded-2xl overflow-hidden"><div class="p-4 border-b"><h2 class="font-semibold text-lg flex gap-2"><i data-lucide="shopping-cart"></i> Product List <span class="text-xs text-slate-500 ml-2">(Update Qty / Remove)</span></h2></div><div id="productListContainer" class="max-h-96 overflow-y-auto"></div></div>
-            <div class="card rounded-2xl overflow-hidden"><div class="p-4 border-b"><h2 class="font-semibold text-lg flex gap-2"><i data-lucide="check-circle-2"></i> Bill Summary</h2></div><div class="p-4 space-y-3"><div class="flex justify-between text-sm"><span>Subtotal (Before Discount)</span><span id="subtotalVal">Rs.0.00</span></div><div class="flex justify-between text-sm"><span>Total Discount on Products</span><span id="discountVal" class="text-pink-600">Rs.0.00</span></div><div class="savings-box p-3 flex justify-between items-center"><div class="flex gap-2"><i data-lucide="check-circle-2" style="color:#16a34a"></i><span class="text-green-700 font-bold text-sm">💰 YOU SAVE TOTAL</span></div><span id="youSaveVal" class="font-bold text-green-700 text-xl">Rs.0.00</span></div><div class="border-t pt-3 flex justify-between"><span class="font-semibold">GRAND TOTAL</span><span id="grandTotalVal" class="font-display font-bold text-2xl bg-gradient-to-r from-green-600 to-blue-600 bg-clip-text text-transparent">Rs.0.00</span></div><div class="grid grid-cols-3 gap-2 pt-3"><button id="sharePdfBtn" class="btn-pink py-2.5 rounded-xl font-semibold text-white flex justify-center gap-1 text-[10px] uppercase"><i data-lucide="share-2"></i>1. Share PDF</button><button id="downloadPdfBtn" class="btn-checkout py-2.5 rounded-xl font-semibold text-white flex justify-center gap-1 text-[10px] uppercase"><i data-lucide="download"></i>2. Download PDF</button><button id="shareTextBtn" class="btn-primary py-2.5 rounded-xl font-semibold text-white flex justify-center gap-1 text-[10px] uppercase"><i data-lucide="message-square"></i>3. Share Text</button></div><div class="grid grid-cols-2 gap-2"><button id="thermalPrintBtn" class="btn-thermal py-2.5 rounded-xl font-semibold text-white flex items-center justify-center gap-1.5 text-[11px] uppercase tracking-wide"><i data-lucide="printer" style="width:15px;height:15px"></i>4. Thermal Print</button><button id="whatsappSendBtn" class="btn-whatsapp py-2.5 rounded-xl font-semibold text-white flex items-center justify-center gap-1.5 text-[11px] uppercase tracking-wide"><i data-lucide="send" style="width:15px;height:15px"></i>5. Send WhatsApp</button></div>
+            <div class="card rounded-2xl overflow-hidden"><div class="p-4 border-b"><h2 class="font-semibold text-lg flex gap-2"><i data-lucide="check-circle-2"></i> Bill Summary</h2></div><div class="p-4 space-y-3"><div class="flex justify-between text-sm"><span>Subtotal (Before Discount)</span><span id="subtotalVal">Rs.0.00</span></div><div class="flex justify-between text-sm"><span>Total Discount on Products</span><span id="discountVal" class="text-pink-600">Rs.0.00</span></div><div class="savings-box p-3 flex justify-between items-center"><div class="flex gap-2"><i data-lucide="check-circle-2" style="color:#16a34a"></i><span class="text-green-700 font-bold text-sm">💰 YOU SAVE TOTAL</span></div><span id="youSaveVal" class="font-bold text-green-700 text-xl">Rs.0.00</span></div><div class="border-t pt-3 flex justify-between"><span class="font-semibold">GRAND TOTAL</span><span id="grandTotalVal" class="font-display font-bold text-2xl bg-gradient-to-r from-green-600 to-blue-600 bg-clip-text text-transparent">Rs.0.00</span></div>
+            <div class="grid grid-cols-3 gap-2 pt-3">
+              <button id="sharePdfBtn" class="btn-pink py-2.5 rounded-xl font-semibold text-white flex items-center justify-center gap-1.5 text-[11px] uppercase tracking-wide"><i data-lucide="share-2" style="width:15px;height:15px"></i>1. Share PDF</button>
+              <button id="downloadPdfBtn" class="btn-checkout py-2.5 rounded-xl font-semibold text-white flex items-center justify-center gap-1.5 text-[11px] uppercase tracking-wide"><i data-lucide="download" style="width:15px;height:15px"></i>2. Download PDF</button>
+              <button id="shareTextBtn" class="btn-primary py-2.5 rounded-xl font-semibold text-white flex items-center justify-center gap-1.5 text-[11px] uppercase tracking-wide"><i data-lucide="message-square" style="width:15px;height:15px"></i>3. Share Text</button>
+            </div>
+            <div class="grid grid-cols-2 gap-2">
+              <button id="thermalPrintBtn" class="btn-thermal py-2.5 rounded-xl font-semibold text-white flex items-center justify-center gap-1.5 text-[11px] uppercase tracking-wide"><i data-lucide="printer" style="width:15px;height:15px"></i>4. Thermal Print</button>
+              <button id="whatsappSendBtn" class="btn-whatsapp py-2.5 rounded-xl font-semibold text-white flex items-center justify-center gap-1.5 text-[11px] uppercase tracking-wide"><i data-lucide="send" style="width:15px;height:15px"></i>5. Send WhatsApp</button>
+            </div>
             <!-- 1-Tap Credit / On-Hold Reminder (Shown only for Pending/Credit bills > ₹0) -->
             <div id="creditReminderBox" class="reminder-box p-3 space-y-2 hidden animate-fade-in">
               <div class="flex items-center justify-between">
@@ -1440,10 +1587,10 @@
         updateCreditReminderVisibility();
       });
       invoiceInput?.addEventListener('input', (e) => invoiceNo = e.target.value);
-      document.querySelectorAll('.demoScan').forEach(btn => { btn.addEventListener('click', (e) => { const val = btn.getAttribute('data-demo'); if(val) handleScan(val); }); });
       
       setInterval(() => { currentTime = new Date(); const timeEl = document.getElementById('liveTime'); if(timeEl) timeEl.innerText = currentTime.toLocaleString(); }, 1000);
       updateUI();
+      initStockSelector();
       lucide.createIcons();
       
       Promise.all([loadImageAsBase64('assets/mahsua.png'), loadImageAsBase64('assets/qr.png')]).then(([logo, qr]) => {
