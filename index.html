@@ -56,7 +56,7 @@
     .discount-badge { background: linear-gradient(135deg, #db2777, #be185d); font-size: 0.7rem; padding: 2px 8px; border-radius: 999px; color: white; font-weight: bold; }
     .savings-box { background: linear-gradient(135deg, rgba(22,163,74,0.08), rgba(21,128,61,0.04)); border: 1px solid rgba(22,163,74,0.2); border-radius: 1rem; }
     .reminder-box { background: linear-gradient(135deg, rgba(219,39,119,0.06), rgba(245,158,11,0.06)); border: 1px solid rgba(219,39,119,0.28); border-radius: 0.85rem; }
-    .toast-message { position: fixed; bottom: 24px; right: 24px; z-index: 1000; background: #1e293b; border-left: 4px solid #16a34a; border-radius: 12px; box-shadow: 0 10px 25px -5px rgba(0,0,0,0.2); backdrop-filter: blur(8px); }
+    .toast-message { position: fixed; bottom: 24px; right: 24px; z-index: 1200; background: #1e293b; border-left: 4px solid #16a34a; border-radius: 12px; box-shadow: 0 10px 25px -5px rgba(0,0,0,0.2); backdrop-filter: blur(8px); }
     #qr-reader { width: 100% !important; border-radius: 24px; overflow: hidden; border: none !important; }
     #qr-reader video { border-radius: 20px; }
     .scanner-overlay { position: absolute; inset: 0; pointer-events: none; border: 40px solid rgba(0,0,0,0.6); }
@@ -64,6 +64,7 @@
     @keyframes scanMove { 0% { top: 0%; } 50% { top: calc(100% - 2px); } 100% { top: 0%; } }
     .animate-fade-in { animation: fadeIn 0.2s ease-out; }
     @keyframes fadeIn { from { opacity:0; transform: translateY(6px); } to { opacity:1; transform: translateY(0); } }
+    .filter-chip-active { background: #1e293b; color: #fff; border-color: #1e293b; }
   </style>
 </head>
 <body class="bg-pattern grid-pattern min-h-screen">
@@ -75,6 +76,9 @@
     // ------------------------------
     const GOOGLE_SHEET_WEBHOOK_URL = "https://script.google.com/macros/s/AKfycbzZF2MJrw0EiZb6p-69bO2F3wKQRe_5wiq4FrsXqN07L1yuFCJHuTLCo4ZETLs4Utsxvg/exec";
     let lastLoggedSignature = "";
+    let cachedBills = [];
+    let billsFilterMode = "all"; // 'all', 'pending', 'cash', 'upi'
+    let billsSearchQuery = "";
 
     function logInvoiceToGoogleSheet() {
       if (!GOOGLE_SHEET_WEBHOOK_URL || products.length === 0) return;
@@ -85,7 +89,6 @@
       const totalQty = products.reduce((s, p) => s + p.quantity, 0);
       const itemsSummary = products.map(p => `${p.name} (x${p.quantity} = Rs.${p.amount.toFixed(2)})`).join(", ");
 
-      // Prevent duplicate logging if multiple export buttons are clicked for the exact same bill
       const currentSignature = `${invoiceNo}|${grandTotal.toFixed(2)}|${itemsSummary}`;
       if (lastLoggedSignature === currentSignature) return;
       lastLoggedSignature = currentSignature;
@@ -113,6 +116,280 @@
         setTimeout(() => showToast("Cloud Synced", "Invoice saved to Google Sheet", "success"), 600);
       })
       .catch(err => console.warn("Sheet sync failed (offline?):", err));
+    }
+
+    // ------------------------------
+    //  BILLS HISTORY (FETCH, FILTER, REPRINT, REMIND)
+    // ------------------------------
+    async function openBillsHistory() {
+      const modal = document.getElementById('billsModal');
+      if (!modal) return;
+      modal.style.display = 'flex';
+      await fetchBillsFromSheet();
+    }
+
+    function closeBillsHistory() {
+      const modal = document.getElementById('billsModal');
+      if (modal) modal.style.display = 'none';
+    }
+
+    async function fetchBillsFromSheet() {
+      const listEl = document.getElementById('billsListContainer');
+      const statsEl = document.getElementById('billsSummaryStats');
+      if (listEl) {
+        listEl.innerHTML = `
+          <div class="p-10 text-center text-slate-500">
+            <div class="w-8 h-8 border-2 border-blue-600 border-t-transparent rounded-full animate-spin mx-auto mb-3"></div>
+            <p class="text-sm font-medium">Loading bills from Google Sheet...</p>
+          </div>
+        `;
+      }
+      if (statsEl) statsEl.innerHTML = "";
+
+      try {
+        const res = await fetch(`${GOOGLE_SHEET_WEBHOOK_URL}?t=${Date.now()}`);
+        const json = await res.json();
+        if (json.status === 'success' && Array.isArray(json.bills)) {
+          cachedBills = json.bills;
+          renderBillsList();
+        } else {
+          throw new Error(json.message || "Unexpected response");
+        }
+      } catch (err) {
+        console.error("Failed to fetch bills:", err);
+        if (listEl) {
+          listEl.innerHTML = `
+            <div class="p-8 text-center">
+              <p class="text-pink-600 font-semibold text-sm mb-1">Could not load bills from Google Sheet</p>
+              <p class="text-xs text-slate-500 mb-3">Make sure doGet() is deployed as a New Version with access set to Anyone.</p>
+              <button onclick="fetchBillsFromSheet()" class="px-4 py-2 rounded-lg bg-blue-600 text-white text-xs font-semibold">Retry</button>
+            </div>
+          `;
+        }
+      }
+    }
+
+    function parseItemsSummaryToProducts(itemsSummary, fallbackTotal) {
+      if (!itemsSummary || !itemsSummary.trim()) {
+        return [{
+          id: generateId(),
+          serialNumber: 1,
+          name: "Bill Total",
+          quantity: 1,
+          price: Number(fallbackTotal) || 0,
+          discountPercent: 0,
+          amount: Number(fallbackTotal) || 0
+        }];
+      }
+      const chunks = itemsSummary.split(/,\s*(?=[^,]*\(x\d+)/);
+      const parsed = [];
+      chunks.forEach((chunk, idx) => {
+        const m = chunk.trim().match(/^(.+?)\s*\(x(\d+)\s*=\s*Rs\.?([\d.]+)\)$/i);
+        if (m) {
+          const name = m[1].trim();
+          const qty = Math.max(1, parseInt(m[2], 10) || 1);
+          const amt = parseFloat(m[3]) || 0;
+          parsed.push({
+            id: generateId(),
+            serialNumber: idx + 1,
+            name: name,
+            quantity: qty,
+            price: amt / qty,
+            discountPercent: 0,
+            amount: amt
+          });
+        } else if (chunk.trim()) {
+          parsed.push({
+            id: generateId(),
+            serialNumber: idx + 1,
+            name: chunk.trim(),
+            quantity: 1,
+            price: Number(fallbackTotal) || 0,
+            discountPercent: 0,
+            amount: Number(fallbackTotal) || 0
+          });
+        }
+      });
+      return parsed.length > 0 ? parsed : [{
+        id: generateId(),
+        serialNumber: 1,
+        name: itemsSummary.trim(),
+        quantity: 1,
+        price: Number(fallbackTotal) || 0,
+        discountPercent: 0,
+        amount: Number(fallbackTotal) || 0
+      }];
+    }
+
+    function loadBillForReprint(index) {
+      const filtered = getFilteredBills();
+      const bill = filtered[index];
+      if (!bill) return;
+
+      invoiceNo = bill.invoiceNo || invoiceNo;
+      customerName = bill.customerName === "Walk-in" ? "" : (bill.customerName || "");
+      customerPhone = bill.customerPhone === "N/A" ? "" : (bill.customerPhone || "");
+      paymentMode = bill.paymentMode || "Cash";
+
+      if (invoiceInput) invoiceInput.value = invoiceNo;
+      if (customerNameInput) customerNameInput.value = customerName;
+      if (customerPhoneInput) customerPhoneInput.value = customerPhone;
+      if (paymentSelect) paymentSelect.value = paymentMode;
+
+      products = parseItemsSummaryToProducts(bill.itemsSummary, bill.grandTotal);
+      // Mark signature as already logged so reprinting doesn't duplicate the row in Google Sheets
+      const grandTotal = products.reduce((s, p) => s + p.amount, 0);
+      const itemsSummary = products.map(p => `${p.name} (x${p.quantity} = Rs.${p.amount.toFixed(2)})`).join(", ");
+      lastLoggedSignature = `${invoiceNo}|${grandTotal.toFixed(2)}|${itemsSummary}`;
+
+      updateUI();
+      closeBillsHistory();
+      showToast("Bill Loaded", `${invoiceNo} ready to reprint or download`, "success");
+    }
+
+    function buildReminderFromBill(bill, lang = reminderLang) {
+      const amtNum = Number(bill.grandTotal || 0);
+      const amountStr = amtNum % 1 === 0 ? amtNum.toFixed(0) : amtNum.toFixed(2);
+      const cleanName = (bill.customerName && bill.customerName !== "Walk-in")
+        ? bill.customerName
+        : ((bill.customerPhone && bill.customerPhone !== "N/A") ? bill.customerPhone : "Customer");
+      const items = (bill.itemsSummary || "Items").replace(/\s*\(x\d+\s*=\s*Rs\.?[\d.]+\)/gi, "");
+      const dueDate = getDueDate7Days();
+
+      if (lang === "en") {
+        return `Hi ${cleanName}, this is a reminder from Mahsua Digital Mart. Your pending balance of ₹${amountStr} for (${items}) is on hold (credit). Please clear it by ${dueDate} (within 7 days) to avoid extra charges and keep future credit open. Thank you!`;
+      }
+      return `नमस्ते ${cleanName} जी, महसुआ डिजिटल मार्ट से रिमाइंडर: आपका ₹${amountStr} (${items}) उधार/होल्ड पर है। कृपया ${dueDate} तक (7 दिन के अंदर) पेमेंट क्लियर कर दें, वरना एक्स्ट्रा चार्ज लगेगा और आगे से उधार बंद हो जाएगा। धन्यवाद!`;
+    }
+
+    function cleanPhoneDigits(phone) {
+      let digits = String(phone || "").replace(/\D/g, '');
+      if (digits.length === 11 && digits.startsWith('0')) digits = digits.slice(1);
+      if (digits.length === 12 && digits.startsWith('91')) digits = digits.slice(2);
+      return digits;
+    }
+
+    function remindBillAction(index, channel) {
+      const bill = getFilteredBills()[index];
+      if (!bill) return;
+      const msg = buildReminderFromBill(bill, reminderLang);
+      const encoded = encodeURIComponent(msg);
+      const mobile = cleanPhoneDigits(bill.customerPhone);
+
+      if (channel === 'copy') {
+        copyToClipboard(msg, "Reminder Copied", `Copied reminder for ${bill.invoiceNo}`);
+      } else if (channel === 'sms') {
+        const smsUrl = mobile.length >= 10 ? `sms:${mobile}?body=${encoded}` : `sms:?body=${encoded}`;
+        window.open(smsUrl, "_self");
+        showToast("Opening SMS", mobile.length >= 10 ? `Reminder for ${mobile}` : "Select contact in SMS app");
+      } else if (channel === 'wa') {
+        const waUrl = mobile.length === 10
+          ? `https://wa.me/91${mobile}?text=${encoded}`
+          : (mobile.length > 10 ? `https://wa.me/${mobile}?text=${encoded}` : `https://wa.me/?text=${encoded}`);
+        window.open(waUrl, "_blank");
+        showToast("Opening WhatsApp", mobile.length === 10 ? `Reminder to +91${mobile}` : "Select customer in WhatsApp");
+      }
+    }
+
+    function isBillPending(mode) {
+      const m = String(mode || "").toLowerCase();
+      return m.includes("not paid") || m.includes("pending") || m.includes("credit") || m.includes("hold");
+    }
+
+    function getFilteredBills() {
+      const q = (billsSearchQuery || "").trim().toLowerCase();
+      return cachedBills.filter(b => {
+        const m = String(b.paymentMode || "").toLowerCase();
+        if (billsFilterMode === 'pending' && !isBillPending(m)) return false;
+        if (billsFilterMode === 'cash' && m !== 'cash') return false;
+        if (billsFilterMode === 'upi' && m !== 'upi') return false;
+        if (q) {
+          const hay = `${b.invoiceNo} ${b.customerName} ${b.customerPhone} ${b.itemsSummary}`.toLowerCase();
+          if (!hay.includes(q)) return false;
+        }
+        return true;
+      });
+    }
+
+    function setBillsFilter(mode) {
+      billsFilterMode = mode;
+      document.querySelectorAll('.bill-filter-chip').forEach(btn => {
+        if (btn.getAttribute('data-filter') === mode) {
+          btn.classList.add('filter-chip-active');
+        } else {
+          btn.classList.remove('filter-chip-active');
+        }
+      });
+      renderBillsList();
+    }
+
+    function renderBillsList() {
+      const listEl = document.getElementById('billsListContainer');
+      const statsEl = document.getElementById('billsSummaryStats');
+      if (!listEl) return;
+
+      const totalSales = cachedBills.reduce((s, b) => s + Number(b.grandTotal || 0), 0);
+      const pendingBills = cachedBills.filter(b => isBillPending(b.paymentMode));
+      const pendingTotal = pendingBills.reduce((s, b) => s + Number(b.grandTotal || 0), 0);
+
+      if (statsEl) {
+        statsEl.innerHTML = `
+          <div class="px-3 py-1.5 rounded-lg bg-slate-100 text-xs"><span class="text-slate-500">Total Bills:</span> <strong class="text-slate-800">${cachedBills.length}</strong></div>
+          <div class="px-3 py-1.5 rounded-lg bg-green-50 border border-green-200 text-xs"><span class="text-green-700">Total Sales:</span> <strong class="text-green-800">Rs.${totalSales.toFixed(2)}</strong></div>
+          <div class="px-3 py-1.5 rounded-lg bg-pink-50 border border-pink-200 text-xs"><span class="text-pink-700">Pending (${pendingBills.length}):</span> <strong class="text-pink-800">Rs.${pendingTotal.toFixed(2)}</strong></div>
+        `;
+      }
+
+      const filtered = getFilteredBills();
+      if (filtered.length === 0) {
+        listEl.innerHTML = `<div class="p-8 text-center text-slate-500 text-sm">No matching bills found.</div>`;
+        return;
+      }
+
+      let html = '';
+      filtered.forEach((b, idx) => {
+        const pending = isBillPending(b.paymentMode);
+        const badgeClass = pending
+          ? 'bg-pink-100 text-pink-700 border-pink-200'
+          : (String(b.paymentMode).toLowerCase() === 'upi' ? 'bg-blue-100 text-blue-700 border-blue-200' : 'bg-green-100 text-green-700 border-green-200');
+        html += `
+          <div class="p-3.5 border-b border-slate-200/70 hover:bg-slate-50/70 transition">
+            <div class="flex flex-wrap items-start justify-between gap-2">
+              <div class="min-w-0 flex-1">
+                <div class="flex items-center flex-wrap gap-2 mb-1">
+                  <span class="font-bold text-slate-800 text-sm">${escapeHtml(String(b.invoiceNo))}</span>
+                  <span class="text-[10px] font-bold px-2 py-0.5 rounded-full border ${badgeClass}">${escapeHtml(String(b.paymentMode))}</span>
+                  <span class="text-[11px] text-slate-400">${escapeHtml(String(b.timestamp))}</span>
+                </div>
+                <p class="text-xs text-slate-700 font-medium">${escapeHtml(String(b.customerName))} ${b.customerPhone && b.customerPhone !== 'N/A' ? `• ${escapeHtml(String(b.customerPhone))}` : ''}</p>
+                <p class="text-[11px] text-slate-500 mt-0.5 truncate" title="${escapeHtml(String(b.itemsSummary))}">${escapeHtml(String(b.itemsSummary))}</p>
+              </div>
+              <div class="text-right shrink-0">
+                <div class="font-bold text-slate-900 text-sm">Rs.${Number(b.grandTotal || 0).toFixed(2)}</div>
+                <div class="text-[10px] text-slate-400">Qty: ${b.totalQty || 0}</div>
+              </div>
+            </div>
+            <div class="flex flex-wrap items-center gap-1.5 mt-2.5">
+              <button onclick="loadBillForReprint(${idx})" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-900 text-white text-[10px] font-semibold uppercase flex items-center gap-1">
+                <i data-lucide="printer" style="width:12px;height:12px"></i> Load / Reprint
+              </button>
+              ${pending ? `
+                <button onclick="remindBillAction(${idx}, 'copy')" class="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-[10px] font-semibold uppercase flex items-center gap-1 border border-slate-300">
+                  <i data-lucide="copy" style="width:12px;height:12px"></i> Copy
+                </button>
+                <button onclick="remindBillAction(${idx}, 'sms')" class="px-2.5 py-1 rounded-lg bg-sky-600 hover:bg-sky-700 text-white text-[10px] font-semibold uppercase flex items-center gap-1">
+                  <i data-lucide="message-circle" style="width:12px;height:12px"></i> SMS
+                </button>
+                <button onclick="remindBillAction(${idx}, 'wa')" class="px-2.5 py-1 rounded-lg bg-green-600 hover:bg-green-700 text-white text-[10px] font-semibold uppercase flex items-center gap-1">
+                  <i data-lucide="send" style="width:12px;height:12px"></i> Remind WA
+                </button>
+              ` : ''}
+            </div>
+          </div>
+        `;
+      });
+      listEl.innerHTML = html;
+      lucide.createIcons();
     }
 
     // ------------------------------
@@ -187,7 +464,7 @@
     let customerName = "";
     let customerPhone = "";
     let paymentMode = "Cash";
-    let reminderLang = "hi"; // 'hi' (Default Hindi) or 'en' (English)
+    let reminderLang = "hi";
     let invoiceNo = `INV-${Math.floor(1000 + Math.random() * 9000)}`;
     let currentTime = new Date();
     
@@ -224,14 +501,7 @@
     }
 
     function getCleanIndianMobile() {
-      let digits = (customerPhone || "").replace(/\D/g, '');
-      if (digits.length === 11 && digits.startsWith('0')) {
-        digits = digits.slice(1);
-      }
-      if (digits.length === 12 && digits.startsWith('91')) {
-        return digits.slice(2);
-      }
-      return digits;
+      return cleanPhoneDigits(customerPhone);
     }
 
     function getDueDate7Days() {
@@ -898,17 +1168,12 @@
       if(products.length === 0) { showToast("Empty", "Add products first", "error"); return; }
       const text = buildBillText();
       const encodedText = encodeURIComponent(text);
-      let digits = customerPhone.replace(/\D/g, '');
-      if (digits.length === 10) {
-        digits = '91' + digits;
-      } else if (digits.length === 11 && digits.startsWith('0')) {
-        digits = '91' + digits.slice(1);
-      }
-      const waUrl = digits.length >= 10
-        ? `https://wa.me/${digits}?text=${encodedText}`
-        : `https://wa.me/?text=${encodedText}`;
+      const mobile = getCleanIndianMobile();
+      const waUrl = mobile.length === 10
+        ? `https://wa.me/91${mobile}?text=${encodedText}`
+        : (mobile.length > 10 ? `https://wa.me/${mobile}?text=${encodedText}` : `https://wa.me/?text=${encodedText}`);
       window.open(waUrl, '_blank');
-      showToast("Opening WhatsApp", digits.length >= 10 ? `Sending bill to +${digits}` : "Select customer in WhatsApp");
+      showToast("Opening WhatsApp", mobile.length === 10 ? `Sending bill to +91${mobile}` : "Select customer in WhatsApp");
       logInvoiceToGoogleSheet();
     }
     
@@ -962,7 +1227,7 @@
       }
     }
     
-    function escapeHtml(str) { return str.replace(/[&<>]/g, function(m){ if(m === '&') return '&amp;'; if(m === '<') return '&lt;'; if(m === '>') return '&gt;'; return m;}); }
+    function escapeHtml(str) { return String(str).replace(/[&<>]/g, function(m){ if(m === '&') return '&amp;'; if(m === '<') return '&lt;'; if(m === '>') return '&gt;'; return m;}); }
     
     function handleManualAdd() {
       const name = manualName.value.trim();
@@ -1000,9 +1265,10 @@
               <img src="assets/mahsua.png" alt="M Bill Logo" class="w-10 h-10 rounded-xl object-contain shadow-md" onerror="this.src='data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%2240%22 height=%2240%22 viewBox=%220 0 24 24%22 fill=%22none%22 stroke=%22%232563eb%22 stroke-width=%222%22%3E%3Crect x=%223%22 y=%223%22 width=%2218%22 height=%2218%22 rx=%222%22%3E%3C/rect%3E%3C/svg%3E'">
               <div><h1 class="text-xl font-bold text-transparent bg-clip-text bg-gradient-to-r from-pink-600 to-blue-600">M Bill</h1><p class="text-xs text-slate-500">Mahsua Digital Mart • Smart Billing</p></div>
             </div>
-            <div class="flex gap-2 items-center">
-              <div class="px-3 py-1.5 rounded-lg bg-slate-100 text-sm font-mono" id="liveTime"></div>
+            <div class="flex gap-2 items-center flex-wrap">
+              <div class="px-3 py-1.5 rounded-lg bg-slate-100 text-sm font-mono hidden sm:block" id="liveTime"></div>
               <div class="px-3 py-1.5 rounded-lg bg-slate-100 text-sm"><span class="text-slate-500">Items:</span><span id="itemCount" class="font-semibold ml-1">0</span></div>
+              <button id="openBillsBtn" class="px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold flex items-center gap-1.5 transition" title="Bills History from Google Sheet"><i data-lucide="file-text" style="width:16px;height:16px"></i><span>Bills</span></button>
               <button id="clearAllBtn" class="p-2 rounded-lg bg-slate-100 hover:text-pink-600 transition" title="Clear All"><i data-lucide="trash-2" style="width:20px;height:20px"></i></button>
               <button id="logoutBtn" class="p-2 rounded-lg bg-slate-100 hover:text-red-600 transition" title="Logout"><i data-lucide="log-out" style="width:20px;height:20px"></i></button>
             </div>
@@ -1036,11 +1302,42 @@
             </div></div>
           </div>
         </div></main>
+
+        <!-- QR Scanner Modal -->
         <div id="scannerModal" style="display:none; position:fixed; inset:0; background:rgba(0,0,0,0.85); backdrop-filter:blur(12px); z-index:1000; align-items:center; justify-content:center; flex-direction:column;">
           <button id="closeScanner" style="position:absolute; top:20px; right:24px; color:white; background:rgba(0,0,0,0.5); border-radius:50%; width:44px; height:44px;"><i data-lucide="x" style="width:28px"></i></button>
           <div class="w-full max-w-md aspect-square rounded-3xl overflow-hidden bg-white relative"><div id="qr-reader" class="w-full h-full"></div><div id="scannerErrorDiv" style="display:none; position:absolute; inset:0; background:white; flex-direction:column; justify-content:center; align-items:center;"><i data-lucide="alert-circle" style="width:48px;color:#ef4444"></i><p class="mt-2 font-medium">Camera error</p><button id="retryScanner" class="mt-3 px-4 py-2 bg-blue-600 text-white rounded-lg">Retry</button></div><div class="scanner-overlay"><div class="scan-line"></div></div></div>
           <p class="text-white mt-6 font-medium">Align QR code within the frame</p>
           <div id="lastScannedInfo" class="mt-4 p-2 rounded bg-slate-800 text-white text-xs max-w-xs hidden"><span id="lastDecodedText"></span></div>
+        </div>
+
+        <!-- Bills History Modal (Live from Google Sheet) -->
+        <div id="billsModal" style="display:none; position:fixed; inset:0; background:rgba(15,23,42,0.65); backdrop-filter:blur(8px); z-index:1050; align-items:center; justify-content:center; padding:16px;">
+          <div class="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-3xl max-h-[90vh] flex flex-col overflow-hidden animate-fade-in">
+            <div class="p-4 border-b border-slate-200 flex items-center justify-between gap-3 bg-slate-50">
+              <div>
+                <h2 class="font-bold text-lg text-slate-900 flex items-center gap-2"><i data-lucide="file-text" style="width:18px;height:18px;color:#2563eb"></i> Bills History (Google Sheet)</h2>
+                <p class="text-xs text-slate-500">Filter pending payments, load to reprint, or send 7-day reminders</p>
+              </div>
+              <div class="flex items-center gap-2">
+                <button type="button" id="refreshBillsBtn" class="p-2 rounded-lg bg-white border border-slate-200 hover:bg-slate-100 transition" title="Refresh"><i data-lucide="refresh-cw" style="width:16px;height:16px"></i></button>
+                <button type="button" id="closeBillsModal" class="p-2 rounded-lg bg-white border border-slate-200 hover:text-pink-600 transition" title="Close"><i data-lucide="x" style="width:18px;height:18px"></i></button>
+              </div>
+            </div>
+            <div class="p-3 border-b border-slate-200 space-y-2.5 bg-white">
+              <div id="billsSummaryStats" class="flex flex-wrap gap-2"></div>
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <div class="flex flex-wrap gap-1.5">
+                  <button type="button" data-filter="all" onclick="setBillsFilter('all')" class="bill-filter-chip filter-chip-active px-3 py-1 rounded-full text-xs font-semibold border border-slate-300 transition">All</button>
+                  <button type="button" data-filter="pending" onclick="setBillsFilter('pending')" class="bill-filter-chip px-3 py-1 rounded-full text-xs font-semibold border border-pink-300 text-pink-700 transition">Pending / Credit</button>
+                  <button type="button" data-filter="cash" onclick="setBillsFilter('cash')" class="bill-filter-chip px-3 py-1 rounded-full text-xs font-semibold border border-green-300 text-green-700 transition">Cash</button>
+                  <button type="button" data-filter="upi" onclick="setBillsFilter('upi')" class="bill-filter-chip px-3 py-1 rounded-full text-xs font-semibold border border-blue-300 text-blue-700 transition">UPI</button>
+                </div>
+                <input type="text" id="billsSearchInput" placeholder="Search name, mobile, invoice..." class="input-field px-3 py-1.5 rounded-lg text-xs w-full sm:w-56">
+              </div>
+            </div>
+            <div id="billsListContainer" class="flex-1 overflow-y-auto min-h-[200px]"></div>
+          </div>
         </div>
       `;
       
@@ -1062,6 +1359,14 @@
       scannerModal = document.getElementById('scannerModal');
       creditReminderBox = document.getElementById('creditReminderBox');
       
+      document.getElementById('openBillsBtn')?.addEventListener('click', openBillsHistory);
+      document.getElementById('closeBillsModal')?.addEventListener('click', closeBillsHistory);
+      document.getElementById('refreshBillsBtn')?.addEventListener('click', fetchBillsFromSheet);
+      document.getElementById('billsSearchInput')?.addEventListener('input', (e) => {
+        billsSearchQuery = e.target.value;
+        renderBillsList();
+      });
+
       document.getElementById('startCameraBtn')?.addEventListener('click', startScanner);
       document.getElementById('createQrBtn')?.addEventListener('click', () => window.open('https://apps.mahsua.com/qr-code-generator/index.html', '_blank'));
       document.getElementById('clearAllBtn')?.addEventListener('click', clearAllProducts);
