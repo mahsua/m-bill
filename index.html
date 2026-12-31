@@ -126,7 +126,7 @@
 
     // Format: [cat, label, qrString ("S.No, Name, Qty, MRP, Disc%, Final")]
     const STOCK_ITEMS = [
-      // Daily Care & Household (17 items + variants)
+      // Daily Care & Household
       ["Daily Care", "#12 Moon Silai Thread ₹5", "12, Moon Silai Thread, 1, 5, 0%, 5"],
       ["Daily Care", "#13 Sunshine Toothbrush (1 pc) ₹15", "13, Sunshine Toothbrush (1 pc), 1, 15, 0%, 15"],
       ["Daily Care", "#13 Sunshine Toothbrush (Pack of 2) ₹25", "13, Sunshine Toothbrush (Pack of 2), 1, 25, 0%, 25"],
@@ -148,7 +148,7 @@
       ["Daily Care", "#40 Mini Hair Claw Clips ₹5", "40, Mini Hair Claw Clips, 1, 5, 0%, 5"],
       ["Daily Care", "#41 Black Nazar Suraksha Dhaga ₹5/m", "41, Black Nazar Suraksha Dhaga (1m), 1, 5, 0%, 5"],
 
-      // Snacks & Candies (11 items + Maggi variant)
+      // Snacks & Candies
       ["Snacks", "#1 Centerfresh ₹1", "1, Centerfresh, 1, 1, 0%, 1"],
       ["Snacks", "#2 Parle Kapi Coffee Candy ₹1", "2, Parle Kapi Coffee Candy, 1, 1, 0%, 1"],
       ["Snacks", "#3 Derby Eclairs Candy ₹1", "3, Derby Eclairs Chocolate Candy, 1, 1, 0%, 1"],
@@ -162,7 +162,7 @@
       ["Snacks", "#33 Priya Rusk ₹10", "33, Priya Rusk, 1, 10, 0%, 10"],
       ["Snacks", "#34 Ravalgaon Lollipop ₹5", "34, Ravalgaon Lollipop, 1, 5, 0%, 5"],
 
-      // Stationery & Study (11 items + pack variants)
+      // Stationery & Study
       ["Stationery", "#4 Champ Hexa Bold Pencil (1 pc) ₹5", "4, Champ Hexa Bold Pencil (1 pc), 1, 5, 0%, 5"],
       ["Stationery", "#4 Champ Hexa Bold Pencil (Pack of 5) ₹20", "4, Champ Hexa Bold Pencil (Pack of 5), 1, 20, 0%, 20"],
       ["Stationery", "#5 Apsara Platinum Pencil (1 pc) ₹7", "5, Apsara Platinum Pencil (1 pc), 1, 7, 0%, 7"],
@@ -184,6 +184,8 @@
 
       // Online & CSC Services
       ["Online & CSC", "Photocopy (2 Pages) ₹5", "901, Photocopy (2 Pages B/W), 1, 5, 0%, 5"],
+      ["Online & CSC", "B/W Photocopy (1 Page) ₹3", "907, B/W Photocopy (1 Page), 1, 3, 0%, 3"],
+      ["Online & CSC", "B/W Photocopy (1 Page) ₹2.50", "908, B/W Photocopy (1 Page @2.50), 1, 2.5, 0%, 2.5"],
       ["Online & CSC", "Colour Photocopy (1 Page) ₹10", "902, Colour Photocopy (1 Page), 1, 10, 0%, 10"],
       ["Online & CSC", "B/W WA/Online Print ₹7", "903, B/W Print (WhatsApp/Online), 1, 7, 0%, 7"],
       ["Online & CSC", "B/W WA/Online Print ₹10", "904, B/W Print (WhatsApp/Online), 1, 10, 0%, 10"],
@@ -302,6 +304,7 @@
           quantity: 1,
           price: Number(fallbackTotal) || 0,
           discountPercent: 0,
+          unitDiscountedPrice: Number(fallbackTotal) || 0,
           amount: Number(fallbackTotal) || 0
         }];
       }
@@ -320,6 +323,7 @@
             quantity: qty,
             price: amt / qty,
             discountPercent: 0,
+            unitDiscountedPrice: amt / qty,
             amount: amt
           });
         } else if (chunk.trim()) {
@@ -330,6 +334,7 @@
             quantity: 1,
             price: Number(fallbackTotal) || 0,
             discountPercent: 0,
+            unitDiscountedPrice: Number(fallbackTotal) || 0,
             amount: Number(fallbackTotal) || 0
           });
         }
@@ -341,6 +346,7 @@
         quantity: 1,
         price: Number(fallbackTotal) || 0,
         discountPercent: 0,
+        unitDiscountedPrice: Number(fallbackTotal) || 0,
         amount: Number(fallbackTotal) || 0
       }];
     }
@@ -361,7 +367,6 @@
       if (paymentSelect) paymentSelect.value = paymentMode;
 
       products = parseItemsSummaryToProducts(bill.itemsSummary, bill.grandTotal);
-      // Mark signature as already logged so reprinting doesn't duplicate the row in Google Sheets
       const grandTotal = products.reduce((s, p) => s + p.amount, 0);
       const itemsSummary = products.map(p => `${p.name} (x${p.quantity} = Rs.${p.amount.toFixed(2)})`).join(", ");
       lastLoggedSignature = `${invoiceNo}|${grandTotal.toFixed(2)}|${itemsSummary}`;
@@ -425,7 +430,6 @@
         paymentMode: newMode
       };
 
-      // Optimistically update local UI immediately
       bill.paymentMode = newMode;
       renderBillsList();
 
@@ -736,7 +740,7 @@
         let html = '';
         products.forEach(p => {
           const saveAmount = ((p.price * p.quantity) - p.amount).toFixed(2);
-          const discPrice = p.price * (1 - p.discountPercent / 100);
+          const discPrice = p.unitDiscountedPrice !== undefined ? p.unitDiscountedPrice : (p.amount / p.quantity);
           html += `
             <div class="p-4 border-b border-slate-200/60 hover:bg-slate-50/50 transition-colors animate-fade-in" data-id="${p.id}">
               <div class="flex flex-col gap-2">
@@ -798,9 +802,11 @@
       if(idx === -1) return;
       const p = products[idx];
       let newQty = Math.max(1, p.quantity + delta);
-      const unitDiscountedPrice = p.price * (1 - p.discountPercent / 100);
-      const newAmount = unitDiscountedPrice * newQty;
-      products[idx] = { ...p, quantity: newQty, amount: newAmount };
+      const unitDisc = p.unitDiscountedPrice !== undefined
+        ? p.unitDiscountedPrice
+        : (p.amount / p.quantity);
+      const newAmount = unitDisc * newQty;
+      products[idx] = { ...p, quantity: newQty, unitDiscountedPrice: unitDisc, amount: newAmount };
       updateUI();
     }
     
@@ -815,13 +821,16 @@
       const { name, quantity, price, amount } = productData;
       if(!name || isNaN(price) || price <= 0) { showToast("Invalid", "Valid name & price required", "error"); return false; }
       const qty = Math.max(1, quantity);
+      const exactUnitDiscountedPrice = amount / qty;
       const existingIdx = products.findIndex(p => p.name.toLowerCase() === name.toLowerCase());
       if(existingIdx !== -1) {
         const existing = products[existingIdx];
         const newQty = existing.quantity + qty;
-        const unitDiscountedPrice = existing.price * (1 - existing.discountPercent / 100);
-        const newAmount = unitDiscountedPrice * newQty;
-        products[existingIdx] = { ...existing, quantity: newQty, amount: newAmount };
+        const unitDisc = existing.unitDiscountedPrice !== undefined
+          ? existing.unitDiscountedPrice
+          : (existing.amount / existing.quantity);
+        const newAmount = unitDisc * newQty;
+        products[existingIdx] = { ...existing, quantity: newQty, unitDiscountedPrice: unitDisc, amount: newAmount };
         showToast("Updated", `${name} quantity increased`);
       } else {
         const totalPrice = price * qty;
@@ -832,7 +841,8 @@
           name,
           quantity: qty,
           price,
-          discountPercent: Math.round(discountPercent),
+          discountPercent: Number(discountPercent.toFixed(2)),
+          unitDiscountedPrice: exactUnitDiscountedPrice,
           amount
         };
         products.push(newProduct);
@@ -1055,7 +1065,7 @@
       doc.text(`Time: ${currentTime.toLocaleTimeString()}`, 140, 77);
       
       const tableData = products.map(p => {
-        const discPrice = p.price * (1 - p.discountPercent / 100);
+        const discPrice = p.unitDiscountedPrice !== undefined ? p.unitDiscountedPrice : (p.amount / p.quantity);
         return [p.serialNumber, p.name, `Rs. ${p.price.toFixed(2)}`, `${p.discountPercent}%`, `Rs. ${discPrice.toFixed(2)}`, p.quantity, `Rs. ${p.amount.toFixed(2)}`];
       });
       doc.autoTable({
@@ -1215,7 +1225,7 @@
       y += 3.5;
 
       products.forEach((p) => {
-        const discPrice = p.price * (1 - p.discountPercent / 100);
+        const discPrice = p.unitDiscountedPrice !== undefined ? p.unitDiscountedPrice : (p.amount / p.quantity);
         doc.setFont("helvetica", "bold");
         doc.setFontSize(7);
         const itemTitle = doc.splitTextToSize(`${p.serialNumber}. ${p.name}`, printableWidth);
@@ -1313,7 +1323,7 @@
       const name = customerName.trim() || "Walk-in";
       let text = `🏪 MAHSUA DIGITAL MART 🧾\nInvoice: ${invoiceNo}\nPayment Mode: ${paymentMode}\nCustomer: ${name}\nContact: ${customerPhone || 'N/A'}\n${currentTime.toLocaleString()}\n------------------\n`;
       products.forEach(p => {
-        const discPrice = p.price * (1 - p.discountPercent / 100);
+        const discPrice = p.unitDiscountedPrice !== undefined ? p.unitDiscountedPrice : (p.amount / p.quantity);
         text += `${p.serialNumber}. ${p.name} | MRP:Rs.${p.price.toFixed(2)} | Disc:${p.discountPercent}% | Disc Price:Rs.${discPrice.toFixed(2)} | Qty:${p.quantity} | Amount:Rs.${p.amount.toFixed(2)}\n`;
       });
       const subtotal = products.reduce((s,p) => s + (p.price * p.quantity),0);
